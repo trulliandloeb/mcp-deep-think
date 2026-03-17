@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """A/B test: does improved prompt + nudge make Claude use reasoningQuality?
 Uses newline-delimited JSON stdio (SDK 1.26.0 format).
@@ -5,7 +6,7 @@ Uses newline-delimited JSON stdio (SDK 1.26.0 format).
 import subprocess, json, sys, os, time, threading
 import http.client, urllib.parse
 
-ANTHROPIC_BASE = "https://aicore-llm-proxy.internal.cfapps.eu12.hana.ondemand.com/anthropic"
+ANTHROPIC_BASE = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
 with open(os.path.expanduser("~/.nanobot/config.json")) as f:
     ANTHROPIC_KEY = json.load(f)["providers"]["anthropic"]["apiKey"]
 

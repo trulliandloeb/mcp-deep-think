@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """Quick A/B test: does the nudge make Claude use reasoningQuality?
 Compares BEFORE (e2e-v3.md already captured) vs AFTER (this run).
@@ -6,7 +7,7 @@ Single question only: "Redis vs Memcached 选型"
 import subprocess, json, sys, os, time
 
 ANTHROPIC_KEY = None
-ANTHROPIC_BASE = "https://aicore-llm-proxy.internal.cfapps.eu12.hana.ondemand.com/anthropic"
+ANTHROPIC_BASE = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
 
 # Load key from nanobot config
 with open(os.path.expanduser("~/.nanobot/config.json")) as f:

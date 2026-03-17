@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """
 E2E v4: Comprehensive A/B test — ORIGINAL vs ENHANCED mcp-deep-think
@@ -15,7 +16,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ORIG_DIR = os.path.join(os.path.dirname(BASE_DIR), "mcp-deep-think-orig-clean")
 ENHANCED_DIR = BASE_DIR
 
-ANTHROPIC_BASE = "https://aicore-llm-proxy.internal.cfapps.eu12.hana.ondemand.com/anthropic"
+ANTHROPIC_BASE = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
 with open(os.path.expanduser("~/.nanobot/config.json")) as f:
     ANTHROPIC_KEY = json.load(f)["providers"]["anthropic"]["apiKey"]
 

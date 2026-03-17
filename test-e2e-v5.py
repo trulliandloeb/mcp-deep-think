@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """
 E2E v5: Gap coverage — test checkpoint, branch, and meta-cognition paths
@@ -16,7 +17,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CHECKPOINT_DIR = "/tmp/mcp-deep-think-e2e-v5"
 
 # --- Config ---
-ANTHROPIC_BASE = "https://aicore-llm-proxy.internal.cfapps.eu12.hana.ondemand.com/anthropic"
+ANTHROPIC_BASE = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
 with open(os.path.expanduser("~/.nanobot/config.json")) as f:
     ANTHROPIC_KEY = json.load(f)["providers"]["anthropic"]["apiKey"]
 MODEL = "claude-sonnet-4-20250514"
