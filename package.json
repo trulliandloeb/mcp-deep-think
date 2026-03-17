@@ -16,6 +16,7 @@
   ],
   "scripts": {
     "build": "tsc && cp src/engine/strategy-stages.json dist/engine/",
+    "build:bun": "bun build src/index.ts --target=bun --outfile dist/mcp-deep-think.js && sed -i '1s|#!/usr/bin/env node|#!/usr/bin/env bun|' dist/mcp-deep-think.js && chmod +x dist/mcp-deep-think.js",
     "build:bin": "bun build --compile src/index.ts --outfile mcp-deep-think",
     "build:bin:mac": "bun build --compile --target=bun-darwin-x64 src/index.ts --outfile mcp-deep-think-darwin-x64",
     "build:bin:mac-arm": "bun build --compile --target=bun-darwin-arm64 src/index.ts --outfile mcp-deep-think-darwin-arm64",
