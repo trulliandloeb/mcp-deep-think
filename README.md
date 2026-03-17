@@ -346,6 +346,7 @@ npm install
 npm test          # Run tests
 npm run build     # Build TypeScript
 npm run dev       # Watch mode
+npm run clean     # Remove dist/, node_modules/, and compiled binaries
 ```
 
 ## Credits
