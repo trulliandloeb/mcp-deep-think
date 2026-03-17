@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.deep-think/
+
+# Test artifacts & logs
+*.log
+comparison-result.txt
+e2e-comparison.md
+e2e-analysis.md
+e2e-v*.log
+e2e-v*-run*.log
+e2e-v*-claude.log
+
+# Ad-hoc scripts & data
+q3-orig-retry.json
+retry-q3-orig.py
+rq-ab-result.json
+smoke-sprint3.py
+e2e-v3.md
