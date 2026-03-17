@@ -24,8 +24,30 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 
 ### Install
 
+**Option A: npm (requires Node.js)**
+
 ```bash
 npm install -g mcp-deep-think
+```
+
+**Option B: Standalone binary (no runtime needed)**
+
+Download from [Releases](https://github.com/trulliandloeb/mcp-deep-think/releases), or build yourself:
+
+```bash
+# Requires bun (https://bun.sh)
+git clone https://github.com/trulliandloeb/mcp-deep-think.git
+cd mcp-deep-think && npm install
+bun run build:bin          # → ./mcp-deep-think (current platform)
+```
+
+Cross-compile targets:
+
+```bash
+bun run build:bin:linux    # Linux x64
+bun run build:bin:mac      # macOS x64
+bun run build:bin:mac-arm  # macOS ARM (Apple Silicon)
+bun run build:bin:win      # Windows x64
 ```
 
 ### Configure
@@ -37,6 +59,18 @@ Add to your MCP client settings (e.g. Claude Desktop, Claude Code, Cursor):
   "mcpServers": {
     "deep-think": {
       "command": "mcp-deep-think"
+    }
+  }
+}
+```
+
+Or with the binary:
+
+```json
+{
+  "mcpServers": {
+    "deep-think": {
+      "command": "/path/to/mcp-deep-think"
     }
   }
 }

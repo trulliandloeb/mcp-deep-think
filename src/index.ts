@@ -14,7 +14,7 @@ import { loadConfig } from "./config/loader.js";
 
 const server = new McpServer({
   name: "mcp-deep-think",
-  version: "0.3.0",
+  version: "0.4.0",
 });
 
 const config = loadConfig();

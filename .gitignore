@@ -4,6 +4,11 @@ coverage/
 *.tsbuildinfo
 .deep-think/
 
+# Compiled binaries
+mcp-deep-think
+mcp-deep-think-*
+*.exe
+
 # Test artifacts & logs
 *.log
 comparison-result.txt

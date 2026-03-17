@@ -15,7 +15,12 @@
     "schema.json"
   ],
   "scripts": {
-    "build": "tsc && chmod +x dist/index.js",
+    "build": "tsc && cp src/engine/strategy-stages.json dist/engine/",
+    "build:bin": "bun build --compile src/index.ts --outfile mcp-deep-think",
+    "build:bin:mac": "bun build --compile --target=bun-darwin-x64 src/index.ts --outfile mcp-deep-think-darwin-x64",
+    "build:bin:mac-arm": "bun build --compile --target=bun-darwin-arm64 src/index.ts --outfile mcp-deep-think-darwin-arm64",
+    "build:bin:linux": "bun build --compile --target=bun-linux-x64 src/index.ts --outfile mcp-deep-think-linux-x64",
+    "build:bin:win": "bun build --compile --target=bun-windows-x64 src/index.ts --outfile mcp-deep-think-win-x64.exe",
     "dev": "tsc --watch",
     "test": "vitest run",
     "test:watch": "vitest",
