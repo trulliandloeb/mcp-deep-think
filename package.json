@@ -1,6 +1,6 @@
 {
   "name": "mcp-deep-think",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MCP server for active reasoning — persistent, analytical, strategy-driven thinking that adapts to your codebase",
   "license": "MIT",
   "author": "Ioan-Sorin Baicoianu <baicoianuioansorin@gmail.com>",
@@ -46,6 +46,6 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/bis-code/mcp-deep-think.git"
+    "url": "https://github.com/trulliandloeb/mcp-deep-think.git"
   }
 }
