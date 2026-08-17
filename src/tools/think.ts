@@ -161,7 +161,7 @@ async function executeThink(
   const history = store.getHistory();
 
   if (memory.isEnabled() && config.memory.autoRecall) {
-    const recalled = memory.query(args.thought, 3);
+    const recalled = await memory.query(args.thought, 3, config.memory.library);
     if (recalled.length > 0) {
       const summary = recalled.map(result =>
         `[${result.node.type}] ${result.node.content.slice(0, 100)}${result.node.content.length > 100 ? "..." : ""} (score: ${Math.round(result.score * 100)}%)`
@@ -217,7 +217,7 @@ async function executeThink(
 
   if (memory.isEnabled() && config.memory.autoStore) {
     const nodeType = args.confidence !== undefined && args.confidence >= 0.8 ? "conclusion" : "thought";
-    memory.store(args.thought, nodeType, args.tags ?? [], stored.thoughtNumber);
+    await memory.store(args.thought, nodeType, args.tags ?? [], stored.thoughtNumber, config.memory.library);
   }
 
   let autoCheckpoint: ThinkResponse["autoCheckpoint"] = { saved: false };

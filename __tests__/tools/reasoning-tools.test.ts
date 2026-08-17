@@ -112,7 +112,7 @@ describe("reasoning tool invariants", () => {
       expect((result.data as { feedback: string[] }).feedback.some(item => item.includes("Memory recall"))).toBe(true);
 
       const libraries = await mcp.call("memory", { operation: "list-libraries" });
-      expect(libraries.data).toMatchObject({ activeStats: { nodeCount: 2 } });
+      expect(libraries.data).toMatchObject({ defaultStats: { nodeCount: 2 } });
     } finally {
       await mcp.close();
     }

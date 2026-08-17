@@ -9,129 +9,148 @@ import {
   ensurePrivateDirectory,
   readUtf8FileNoFollow,
 } from "../persistence/safe-json-file.js";
+import { acquireFileLock } from "../persistence/file-lock.js";
 import { tokenizeTerms } from "./tokenizer.js";
 
-function termFrequency(tokens: string[]): Map<string, number> {
-  const tf = new Map<string, number>();
-  for (const token of tokens) {
-    tf.set(token, (tf.get(token) ?? 0) + 1);
-  }
-  const length = tokens.length || 1;
-  for (const [token, count] of tf) {
-    tf.set(token, count / length);
-  }
-  return tf;
-}
-
-function cosineSimilarity(tfA: Map<string, number>, tfB: Map<string, number>): number {
-  let dot = 0;
-  let magnitudeA = 0;
-  let magnitudeB = 0;
-  for (const [token, value] of tfA) {
-    magnitudeA += value * value;
-    dot += value * (tfB.get(token) ?? 0);
-  }
-  for (const value of tfB.values()) {
-    magnitudeB += value * value;
-  }
-  const denominator = Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB);
-  return denominator === 0 ? 0 : dot / denominator;
-}
-
-// ============================================================================
-// CognitiveMemory — Knowledge Graph with term-frequency retrieval
-// ============================================================================
-
 interface LibraryData {
+  schemaVersion: 1;
+  revision: number;
   nodes: MemoryNode[];
   meta: { created: string; lastModified: string };
 }
 
+function termFrequency(tokens: string[]): Map<string, number> {
+  const tf = new Map<string, number>();
+  for (const token of tokens) tf.set(token, (tf.get(token) ?? 0) + 1);
+  const length = tokens.length || 1;
+  for (const [token, count] of tf) tf.set(token, count / length);
+  return tf;
+}
+
+function cosineSimilarity(a: Map<string, number>, b: Map<string, number>): number {
+  let dot = 0;
+  let magnitudeA = 0;
+  let magnitudeB = 0;
+  for (const [token, value] of a) {
+    magnitudeA += value * value;
+    dot += value * (b.get(token) ?? 0);
+  }
+  for (const value of b.values()) magnitudeB += value * value;
+  const denominator = Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB);
+  return denominator === 0 ? 0 : dot / denominator;
+}
+
 export class CognitiveMemory {
-  private nodes: MemoryNode[] = [];
-  private activeLibrary: string;
-  private baseDir: string;
-  private enabled: boolean;
-  private maxNodes: number;
-  private createdAt = new Date().toISOString();
+  private readonly baseDir: string;
+  private readonly enabled: boolean;
+  private readonly maxNodes: number;
+  private readonly lockTimeoutMs: number;
+  private readonly staleLockMs: number;
+  private compatibilityLibrary: string;
 
   constructor(config: DeepThinkConfig) {
     this.enabled = config.memory.enabled;
-    this.activeLibrary = config.memory.library;
+    this.compatibilityLibrary = config.memory.library;
     this.maxNodes = config.memory.maxNodes;
-    assertSafeLogicalName(this.activeLibrary, "memory library");
     this.baseDir = resolve(config.memory.directory);
-
+    this.lockTimeoutMs = config.persistence.lockTimeoutMs;
+    this.staleLockMs = config.persistence.staleLockMs;
+    assertSafeLogicalName(this.compatibilityLibrary, "memory library");
     if (this.enabled) {
       ensurePrivateDirectory(this.baseDir);
-      this.load();
+      this.readLibrary(this.compatibilityLibrary);
     }
   }
 
-  store(content: string, type: MemoryNodeType, tags: string[], sourceThought?: number): MemoryNode {
-    if (this.nodes.length >= this.maxNodes) {
-      throw new Error(`Memory library '${this.activeLibrary}' reached maxNodes (${this.maxNodes}).`);
-    }
-    const node: MemoryNode = {
-      id: this.generateId(),
-      type,
-      content,
-      tags,
-      connections: [],
-      timestamp: new Date().toISOString(),
-      sourceThought,
-    };
-    this.nodes.push(node);
-    this.save();
-    return node;
+  async store(
+    content: string,
+    type: MemoryNodeType,
+    tags: string[],
+    sourceThought?: number,
+    library?: string,
+  ): Promise<MemoryNode> {
+    const selected = this.selectLibrary(library);
+    let stored: MemoryNode | undefined;
+    await this.mutateLibrary(selected, data => {
+      if (data.nodes.length >= this.maxNodes) {
+        throw new Error(`Memory library '${selected}' reached maxNodes (${this.maxNodes}).`);
+      }
+      stored = {
+        id: this.generateId(),
+        type,
+        content,
+        tags,
+        connections: [],
+        timestamp: new Date().toISOString(),
+        sourceThought,
+      };
+      data.nodes.push(stored);
+    });
+    return stored!;
   }
 
-  query(queryText: string, limit = 5): Array<{ node: MemoryNode; score: number }> {
-    if (this.nodes.length === 0) return [];
-
+  async query(queryText: string, limit = 5, library?: string): Promise<Array<{ node: MemoryNode; score: number }>> {
+    const data = this.readLibrary(this.selectLibrary(library));
     const queryTf = termFrequency(tokenizeTerms(queryText));
-    return this.nodes
+    return data.nodes
       .map(node => ({
         node,
         score: cosineSimilarity(queryTf, termFrequency(tokenizeTerms(`${node.content} ${node.tags.join(" ")}`))),
       }))
       .filter(result => result.score > 0)
-      .sort((a, b) => b.score - a.score)
+      .sort((left, right) => right.score - left.score)
       .slice(0, limit);
   }
 
-  connect(sourceId: string, targetId: string, relation: MemoryRelation): { success: boolean; error?: string } {
-    const source = this.nodes.find(node => node.id === sourceId);
-    const target = this.nodes.find(node => node.id === targetId);
-    if (!source) return { success: false, error: `Source node '${sourceId}' not found` };
-    if (!target) return { success: false, error: `Target node '${targetId}' not found` };
-    if (source.connections.some(connection => connection.targetId === targetId && connection.relation === relation)) {
-      return { success: false, error: "Connection already exists" };
-    }
-
-    source.connections.push({ targetId, relation });
-    this.save();
-    return { success: true };
+  async connect(
+    sourceId: string,
+    targetId: string,
+    relation: MemoryRelation,
+    library?: string,
+  ): Promise<{ success: boolean; error?: string }> {
+    const selected = this.selectLibrary(library);
+    let result: { success: boolean; error?: string } = { success: false };
+    await this.mutateLibrary(selected, data => {
+      const source = data.nodes.find(node => node.id === sourceId);
+      const target = data.nodes.find(node => node.id === targetId);
+      if (!source) {
+        result = { success: false, error: `Source node '${sourceId}' not found` };
+        return;
+      }
+      if (!target) {
+        result = { success: false, error: `Target node '${targetId}' not found` };
+        return;
+      }
+      if (source.connections.some(connection => connection.targetId === targetId && connection.relation === relation)) {
+        result = { success: false, error: "Connection already exists" };
+        return;
+      }
+      source.connections.push({ targetId, relation });
+      result = { success: true };
+    }, false);
+    return result;
   }
 
-  getNode(id: string): MemoryNode | undefined {
-    return this.nodes.find(node => node.id === id);
+  async getNode(id: string, library?: string): Promise<MemoryNode | undefined> {
+    return this.readLibrary(this.selectLibrary(library)).nodes.find(node => node.id === id);
   }
 
-  getConnected(id: string): Array<{ node: MemoryNode; relation: MemoryRelation; direction: "outgoing" | "incoming" }> {
+  async getConnected(
+    id: string,
+    library?: string,
+  ): Promise<Array<{ node: MemoryNode; relation: MemoryRelation; direction: "outgoing" | "incoming" }>> {
+    const nodes = this.readLibrary(this.selectLibrary(library)).nodes;
     const results: Array<{ node: MemoryNode; relation: MemoryRelation; direction: "outgoing" | "incoming" }> = [];
-    const source = this.nodes.find(node => node.id === id);
+    const source = nodes.find(node => node.id === id);
     if (source) {
       for (const connection of source.connections) {
-        const target = this.nodes.find(node => node.id === connection.targetId);
+        const target = nodes.find(node => node.id === connection.targetId);
         if (target) results.push({ node: target, relation: connection.relation, direction: "outgoing" });
       }
     }
-    for (const node of this.nodes) {
+    for (const node of nodes) {
       for (const connection of node.connections) {
-        if (connection.targetId === id) {
-          results.push({ node, relation: connection.relation, direction: "incoming" });
-        }
+        if (connection.targetId === id) results.push({ node, relation: connection.relation, direction: "incoming" });
       }
     }
     return results;
@@ -158,70 +177,116 @@ export class CognitiveMemory {
       });
   }
 
-  switchLibrary(library: string): { previous: string; current: string; nodeCount: number } {
+  async switchLibrary(library: string): Promise<{ previous: string; current: string; nodeCount: number; revision: number }> {
     assertSafeLogicalName(library, "memory library");
-    const previous = this.activeLibrary;
-    this.activeLibrary = library;
-    this.load();
-    return { previous, current: library, nodeCount: this.nodes.length };
+    const previous = this.compatibilityLibrary;
+    const data = this.readLibrary(library);
+    this.compatibilityLibrary = library;
+    return { previous, current: library, nodeCount: data.nodes.length, revision: data.revision };
   }
 
-  getStats(): { library: string; nodeCount: number; connectionCount: number; byType: Record<string, number> } {
+  async getStats(library?: string): Promise<{
+    library: string;
+    revision: number;
+    nodeCount: number;
+    connectionCount: number;
+    byType: Record<string, number>;
+  }> {
+    const selected = this.selectLibrary(library);
+    const data = this.readLibrary(selected);
     const byType: Record<string, number> = {};
     let connectionCount = 0;
-    for (const node of this.nodes) {
+    for (const node of data.nodes) {
       byType[node.type] = (byType[node.type] ?? 0) + 1;
       connectionCount += node.connections.length;
     }
-    return { library: this.activeLibrary, nodeCount: this.nodes.length, connectionCount, byType };
+    return { library: selected, revision: data.revision, nodeCount: data.nodes.length, connectionCount, byType };
   }
 
   isEnabled(): boolean {
     return this.enabled;
   }
 
-  private filePath(): string {
-    assertSafeLogicalName(this.activeLibrary, "memory library");
-    return join(this.baseDir, `${this.activeLibrary}.json`);
+  defaultLibrary(): string {
+    return this.compatibilityLibrary;
   }
 
-  private load(): void {
-    const path = this.filePath();
-    const raw = readUtf8FileNoFollow(this.baseDir, path);
-    if (raw === null) {
-      this.nodes = [];
-      this.createdAt = new Date().toISOString();
-      return;
-    }
+  private selectLibrary(library?: string): string {
+    const selected = library ?? this.compatibilityLibrary;
+    assertSafeLogicalName(selected, "memory library");
+    return selected;
+  }
 
+  private async mutateLibrary(
+    library: string,
+    mutator: (data: LibraryData) => void | Promise<void>,
+    saveWhenUnchanged = true,
+  ): Promise<LibraryData> {
+    const release = await acquireFileLock({
+      baseDirectory: this.baseDir,
+      lockPath: join(this.baseDir, `${library}.lock`),
+      label: `memory library ${library}`,
+      timeoutMs: this.lockTimeoutMs,
+      staleLockMs: this.staleLockMs,
+    });
+    try {
+      const data = this.readLibrary(library);
+      const before = JSON.stringify(data.nodes);
+      await mutator(data);
+      if (saveWhenUnchanged || JSON.stringify(data.nodes) !== before) {
+        data.schemaVersion = 1;
+        data.revision += 1;
+        data.meta.lastModified = new Date().toISOString();
+        atomicWriteJson(this.baseDir, this.filePath(library), data);
+      }
+      return data;
+    } finally {
+      release();
+    }
+  }
+
+  private readLibrary(library: string): LibraryData {
+    const raw = readUtf8FileNoFollow(this.baseDir, this.filePath(library));
+    if (raw === null) {
+      const now = new Date().toISOString();
+      return { schemaVersion: 1, revision: 0, nodes: [], meta: { created: now, lastModified: now } };
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch (error) {
-      throw new Error(`Corrupt memory library '${this.activeLibrary}': ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Corrupt memory library '${library}': ${error instanceof Error ? error.message : String(error)}`);
     }
-    let data: LibraryData;
     try {
-      data = parseLibraryData(parsed);
+      const data = parseLibraryData(parsed);
+      validateGraph(data, library);
+      return data;
     } catch (error) {
-      throw new Error(`Invalid memory library '${this.activeLibrary}': ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Invalid memory library '${library}': ${error instanceof Error ? error.message : String(error)}`);
     }
-    this.nodes = data.nodes;
-    this.createdAt = data.meta.created;
   }
 
-  private save(): void {
-    const data: LibraryData = {
-      nodes: this.nodes,
-      meta: {
-        created: this.createdAt,
-        lastModified: new Date().toISOString(),
-      },
-    };
-    atomicWriteJson(this.baseDir, this.filePath(), data);
+  private filePath(library: string): string {
+    assertSafeLogicalName(library, "memory library");
+    return join(this.baseDir, `${library}.json`);
   }
 
   private generateId(): string {
     return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+}
+
+function validateGraph(data: LibraryData, library: string): void {
+  const ids = new Set<string>();
+  for (const node of data.nodes) {
+    if (ids.has(node.id)) throw new Error(`Duplicate node ID '${node.id}' in '${library}'`);
+    ids.add(node.id);
+  }
+  for (const node of data.nodes) {
+    for (const connection of node.connections) {
+      if (!ids.has(connection.targetId)) {
+        throw new Error(`Dangling connection '${node.id}' -> '${connection.targetId}' in '${library}'`);
+      }
+    }
   }
 }

@@ -1,13 +1,7 @@
 import {
-  closeSync,
   existsSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
   readdirSync,
-  statSync,
   unlinkSync,
-  writeFileSync,
 } from "fs";
 import { join, resolve } from "path";
 import { randomUUID } from "crypto";
@@ -19,6 +13,7 @@ import {
   ensurePrivateDirectory,
   readUtf8FileNoFollow,
 } from "./safe-json-file.js";
+import { acquireFileLock, FileLockTimeoutError } from "./file-lock.js";
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -208,47 +203,20 @@ export class SessionRepository {
   }
 
   private async acquireLock(sessionId: string): Promise<() => void> {
-    ensurePrivateDirectory(this.directory);
-    const path = this.lockPath(sessionId);
-    const deadline = Date.now() + this.lockTimeoutMs;
-    while (true) {
-      assertNoSymbolicLinks(path);
-      try {
-        const fd = openSync(path, "wx", 0o600);
-        try {
-          writeFileSync(fd, `${JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() })}\n`, "utf-8");
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-        return () => {
-          if (!existsSync(path)) return;
-          assertNoSymbolicLinks(path);
-          unlinkSync(path);
-        };
-      } catch (error) {
-        if (!isAlreadyExists(error)) throw error;
-        if (this.recoverStaleLock(path)) continue;
-        if (Date.now() >= deadline) throw new SessionLockTimeoutError(sessionId, this.lockTimeoutMs);
-        await delay(Math.min(25, Math.max(1, deadline - Date.now())));
-      }
-    }
-  }
-
-  private recoverStaleLock(path: string): boolean {
-    assertNoSymbolicLinks(path);
-    const age = Date.now() - statSync(path).mtimeMs;
-    if (age < this.staleLockMs) return false;
-    let ownerPid: number | undefined;
     try {
-      const owner = JSON.parse(readUtf8FileNoFollow(this.directory, path) ?? "null");
-      if (Number.isInteger(owner?.pid)) ownerPid = owner.pid;
-    } catch {
-      // A stale malformed lock has no trustworthy live owner.
+      return await acquireFileLock({
+        baseDirectory: this.directory,
+        lockPath: this.lockPath(sessionId),
+        label: `session ${sessionId}`,
+        timeoutMs: this.lockTimeoutMs,
+        staleLockMs: this.staleLockMs,
+      });
+    } catch (error) {
+      if (error instanceof FileLockTimeoutError) {
+        throw new SessionLockTimeoutError(sessionId, this.lockTimeoutMs);
+      }
+      throw error;
     }
-    if (ownerPid !== undefined && processIsAlive(ownerPid)) return false;
-    unlinkSync(path);
-    return true;
   }
 }
 
@@ -284,21 +252,4 @@ function toSummary(record: SessionRecord): SessionSummary {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EEXIST";
-}
-
-function processIsAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(error instanceof Error && "code" in error && error.code === "ESRCH");
-  }
-}
-
-function delay(milliseconds: number): Promise<void> {
-  return new Promise(resolveDelay => setTimeout(resolveDelay, milliseconds));
 }

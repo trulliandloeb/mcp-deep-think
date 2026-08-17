@@ -42,6 +42,8 @@ const memoryNodeSchema = z.object({
 });
 
 const librarySchema = z.object({
+  schemaVersion: z.literal(1).optional().default(1),
+  revision: z.number().int().min(0).optional().default(0),
   nodes: z.array(memoryNodeSchema),
   meta: z.object({
     created: z.string(),
@@ -75,7 +77,12 @@ export function parseCheckpointData(value: unknown): CheckpointData {
   return result.data as CheckpointData;
 }
 
-export function parseLibraryData(value: unknown): { nodes: MemoryNode[]; meta: { created: string; lastModified: string } } {
+export function parseLibraryData(value: unknown): {
+  schemaVersion: 1;
+  revision: number;
+  nodes: MemoryNode[];
+  meta: { created: string; lastModified: string };
+} {
   const result = librarySchema.safeParse(value);
   if (!result.success) {
     throw new Error(`Invalid memory library data: ${formatIssues(result.error)}`);

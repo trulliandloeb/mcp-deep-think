@@ -9,17 +9,10 @@ export function registerMemoryTool(server: McpServer, memory: CognitiveMemory, _
     "memory",
     {
       title: "Memory",
-      description: `Cognitive knowledge graph for cross-session knowledge accumulation.
-
-Operations:
-- store: Save a knowledge node (thought, hypothesis, evidence, or conclusion). Include tags for better retrieval. Returns the node ID for later connections.
-- query: Retrieve relevant nodes by Unicode-aware term-frequency cosine similarity. Use to recall prior knowledge before starting new reasoning.
-- connect: Create a directed relationship between two nodes (supports, contradicts, refines, depends-on, generalizes, exemplifies).
-- list-libraries: Show all available memory libraries.
-- switch-library: Switch to a different library (e.g., per-project or per-topic).`,
+      description: `Persistent cognitive graph. Pass library explicitly on store/query/connect for caller isolation; omission uses the configured default. switch-library is deprecated compatibility behavior that changes only the current process fallback.`,
       inputSchema: {
         operation: z.enum(["store", "query", "connect", "list-libraries", "switch-library"]),
-        content: z.string().min(1).max(100_000).optional().describe("[store] Content to store"),
+        content: z.string().min(1).max(100_000).optional(),
         type: z.enum(["thought", "hypothesis", "evidence", "conclusion"]).optional(),
         tags: z.array(z.string().max(128)).max(50).optional(),
         sourceThought: z.number().int().min(1).optional(),
@@ -33,26 +26,34 @@ Operations:
     },
     async args => {
       try {
-        if (!memory.isEnabled()) {
-          return toolError("Memory is disabled. Set memory.enabled=true in .deep-think.json to opt in.");
-        }
+        if (!memory.isEnabled()) return toolError("Memory is disabled. Set memory.enabled=true in .deep-think.json to opt in.");
 
         switch (args.operation) {
           case "store": {
             if (!args.content) return toolError("content is required for store");
-            const node = memory.store(args.content, args.type ?? "thought", args.tags ?? [], args.sourceThought);
-            const stats = memory.getStats();
+            const node = await memory.store(
+              args.content,
+              args.type ?? "thought",
+              args.tags ?? [],
+              args.sourceThought,
+              args.library,
+            );
+            const stats = await memory.getStats(args.library);
             return toolSuccess({
               stored: { id: node.id, type: node.type, tags: node.tags },
               library: stats.library,
+              revision: stats.revision,
               totalNodes: stats.nodeCount,
             });
           }
 
           case "query": {
             if (!args.query) return toolError("query text is required");
-            const results = memory.query(args.query, args.limit ?? 5);
+            const results = await memory.query(args.query, args.limit ?? 5, args.library);
+            const stats = await memory.getStats(args.library);
             return toolSuccess({
+              library: stats.library,
+              revision: stats.revision,
               results: results.map(result => ({
                 id: result.node.id,
                 type: result.node.type,
@@ -62,7 +63,7 @@ Operations:
                 connections: result.node.connections.length,
                 sourceThought: result.node.sourceThought ?? null,
               })),
-              totalSearched: memory.getStats().nodeCount,
+              totalSearched: stats.nodeCount,
             });
           }
 
@@ -70,11 +71,14 @@ Operations:
             if (!args.sourceId || !args.targetId || !args.relation) {
               return toolError("sourceId, targetId, and relation are required for connect");
             }
-            const result = memory.connect(args.sourceId, args.targetId, args.relation);
+            const result = await memory.connect(args.sourceId, args.targetId, args.relation, args.library);
             if (!result.success) return toolError(result.error ?? "Unable to connect nodes");
-            const connected = memory.getConnected(args.sourceId);
+            const connected = await memory.getConnected(args.sourceId, args.library);
+            const stats = await memory.getStats(args.library);
             return toolSuccess({
               connected: true,
+              library: stats.library,
+              revision: stats.revision,
               sourceId: args.sourceId,
               targetId: args.targetId,
               relation: args.relation,
@@ -88,22 +92,21 @@ Operations:
           }
 
           case "list-libraries": {
-            const stats = memory.getStats();
+            const stats = await memory.getStats();
             return toolSuccess({
-              activeLibrary: stats.library,
+              defaultLibrary: memory.defaultLibrary(),
               libraries: memory.getLibraries(),
-              activeStats: stats,
+              defaultStats: stats,
             });
           }
 
           case "switch-library": {
             if (!args.library) return toolError("library name is required");
-            const result = memory.switchLibrary(args.library);
+            const result = await memory.switchLibrary(args.library);
             return toolSuccess({
+              ...result,
               switched: true,
-              previous: result.previous,
-              current: result.current,
-              nodeCount: result.nodeCount,
+              warning: "Deprecated: pass library explicitly on each memory operation.",
             });
           }
         }
@@ -115,14 +118,9 @@ Operations:
 }
 
 function toolSuccess(value: unknown) {
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
-  };
+  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
 }
 
 function toolError(message: string) {
-  return {
-    isError: true,
-    content: [{ type: "text" as const, text: message }],
-  };
+  return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
