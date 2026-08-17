@@ -13,6 +13,8 @@ import { CognitiveMemory } from "./engine/cognitive-memory.js";
 import { loadConfig } from "./config/loader.js";
 import { CheckpointService } from "./persistence/checkpoint-service.js";
 import { VERSION } from "./version.js";
+import { SessionManager } from "./engine/session-manager.js";
+import { registerSessionTool } from "./tools/session.js";
 
 const server = new McpServer({
   name: "mcp-deep-think",
@@ -23,12 +25,14 @@ const config = loadConfig();
 const store = new ThoughtStore(config);
 const memory = new CognitiveMemory(config);
 const checkpoints = new CheckpointService(store, config);
+const sessions = new SessionManager(config);
 
-registerThinkTool(server, store, config, memory, checkpoints);
-registerBranchTool(server, store, config);
+registerSessionTool(server, sessions);
+registerThinkTool(server, store, config, memory, checkpoints, sessions);
+registerBranchTool(server, store, config, sessions);
 registerCheckpointTool(server, checkpoints);
-registerReflectTool(server, store, config);
-registerStrategizeTool(server, store, config);
+registerReflectTool(server, store, config, sessions);
+registerStrategizeTool(server, store, config, sessions);
 registerMemoryTool(server, memory, config);
 
 async function runServer() {

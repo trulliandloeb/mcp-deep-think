@@ -10,6 +10,8 @@ import { registerCheckpointTool } from "../../src/tools/checkpoint.js";
 import { registerReflectTool } from "../../src/tools/reflect.js";
 import { registerStrategizeTool } from "../../src/tools/strategize.js";
 import { registerMemoryTool } from "../../src/tools/memory.js";
+import { SessionManager } from "../../src/engine/session-manager.js";
+import { registerSessionTool } from "../../src/tools/session.js";
 import type { DeepThinkConfig } from "../../src/types.js";
 
 export async function createTestMcp(config: DeepThinkConfig) {
@@ -17,11 +19,13 @@ export async function createTestMcp(config: DeepThinkConfig) {
   const store = new ThoughtStore(config);
   const memory = new CognitiveMemory(config);
   const checkpoints = new CheckpointService(store, config);
-  registerThinkTool(server, store, config, memory, checkpoints);
-  registerBranchTool(server, store, config);
+  const sessions = new SessionManager(config);
+  registerSessionTool(server, sessions);
+  registerThinkTool(server, store, config, memory, checkpoints, sessions);
+  registerBranchTool(server, store, config, sessions);
   registerCheckpointTool(server, checkpoints);
-  registerReflectTool(server, store, config);
-  registerStrategizeTool(server, store, config);
+  registerReflectTool(server, store, config, sessions);
+  registerStrategizeTool(server, store, config, sessions);
   registerMemoryTool(server, memory, config);
 
   const client = new Client({ name: "test-client", version: "test" });
@@ -31,6 +35,7 @@ export async function createTestMcp(config: DeepThinkConfig) {
 
   return {
     store,
+    sessions,
     async call(name: string, args: Record<string, unknown>) {
       const result = await client.callTool({ name, arguments: args });
       const textBlock = result.content.find(block => block.type === "text");
