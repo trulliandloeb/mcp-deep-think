@@ -23,11 +23,11 @@ Operations:
 - merge: Synthesize branches into a conclusion, recording which approach won and why`,
       inputSchema: {
         operation: z.enum(["list", "compare", "merge"]).describe("Branch operation to perform"),
-        branchA: z.string().optional().describe("First branch ID (for compare/merge)"),
-        branchB: z.string().optional().describe("Second branch ID (for compare/merge)"),
-        mergeConclusion: z.string().optional().describe("Your synthesis conclusion (for merge)"),
-        winningBranch: z.string().optional().describe("Which branch's approach won (for merge)"),
-        rationale: z.string().optional().describe("Why this branch won (for merge)"),
+        branchA: z.string().min(1).optional().describe("First branch ID (for compare/merge)"),
+        branchB: z.string().min(1).optional().describe("Second branch ID (for compare/merge)"),
+        mergeConclusion: z.string().min(1).optional().describe("Your synthesis conclusion (for merge)"),
+        winningBranch: z.string().min(1).optional().describe("Which branch's approach won (for merge)"),
+        rationale: z.string().min(1).optional().describe("Why this branch won (for merge)"),
       },
     },
     async (args) => {
@@ -66,28 +66,27 @@ Operations:
             };
           }
 
-          const tokensA = thoughtsA.map(t => tokenize(t.thought));
-          const tokensB = thoughtsB.map(t => tokenize(t.thought));
-
           const agreements: string[] = [];
           const disagreements: string[] = [];
           const uniqueToA: string[] = [];
           const uniqueToB: string[] = [];
 
-          for (const tA of thoughtsA) {
-            let bestSim = 0;
+          for (const thoughtA of thoughtsA) {
+            let bestSimilarity = 0;
             let bestMatch = "";
-            for (const tB of thoughtsB) {
-              const sim = jaccardSimilarity(tokenize(tA.thought), tokenize(tB.thought));
-              if (sim > bestSim) {
-                bestSim = sim;
-                bestMatch = tB.thought.slice(0, 80);
+            for (const thoughtB of thoughtsB) {
+              const similarity = jaccardSimilarity(tokenize(thoughtA.thought), tokenize(thoughtB.thought));
+              if (similarity > bestSimilarity) {
+                bestSimilarity = similarity;
+                bestMatch = thoughtB.thought;
               }
             }
-            if (bestSim > 0.4) {
-              agreements.push(tA.thought.slice(0, 80));
+            if (bestSimilarity > 0.4 && polarity(thoughtA.thought) === polarity(bestMatch)) {
+              agreements.push(thoughtA.thought.slice(0, 80));
+            } else if (bestSimilarity > 0.2 && polarity(thoughtA.thought) !== polarity(bestMatch)) {
+              disagreements.push(`A: ${thoughtA.thought.slice(0, 60)} | B: ${bestMatch.slice(0, 60)}`);
             } else {
-              uniqueToA.push(tA.thought.slice(0, 80));
+              uniqueToA.push(thoughtA.thought.slice(0, 80));
             }
           }
 
@@ -117,15 +116,23 @@ Operations:
         }
 
         case "merge": {
-          if (!args.mergeConclusion) {
-            return {
-              isError: true,
-              content: [{ type: "text" as const, text: "merge requires mergeConclusion" }],
-            };
+          if (!args.branchA || !args.branchB || !args.mergeConclusion || !args.winningBranch || !args.rationale) {
+            return toolError("merge requires branchA, branchB, mergeConclusion, winningBranch, and rationale");
+          }
+          if (args.branchA === args.branchB) {
+            return toolError("merge requires two distinct branches");
+          }
+          const branchA = store.getBranch(args.branchA);
+          const branchB = store.getBranch(args.branchB);
+          if (branchA.length === 0 || branchB.length === 0) {
+            return toolError(`Branch not found: ${branchA.length === 0 ? args.branchA : args.branchB}`);
+          }
+          if (args.winningBranch !== args.branchA && args.winningBranch !== args.branchB) {
+            return toolError("winningBranch must be branchA or branchB");
           }
 
           const history = store.getHistory();
-          const mergeThoughtNumber = history.length + 1;
+          const mergeThoughtNumber = Math.max(0, ...history.map(thought => thought.thoughtNumber)) + 1;
 
           store.addThought({
             thought: `[MERGE] ${args.mergeConclusion}`,
@@ -136,10 +143,10 @@ Operations:
           });
 
           const result: MergeResult = {
-            mergedFrom: [args.branchA ?? "", args.branchB ?? ""].filter(Boolean),
+            mergedFrom: [args.branchA, args.branchB],
             conclusion: args.mergeConclusion,
-            winningBranch: args.winningBranch ?? null,
-            rationale: args.rationale ?? "",
+            winningBranch: args.winningBranch,
+            rationale: args.rationale,
             mergedThoughtNumber: mergeThoughtNumber,
           };
 
@@ -150,4 +157,17 @@ Operations:
       }
     }
   );
+}
+
+function polarity(text: string): "positive" | "negative" {
+  return /\b(?:not|no|never|cannot|can't|avoid|remove|decrease|false|bad)\b/i.test(text)
+    ? "negative"
+    : "positive";
+}
+
+function toolError(message: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: message }],
+  };
 }

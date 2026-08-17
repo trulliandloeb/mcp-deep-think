@@ -42,6 +42,12 @@ describe("tokenize", () => {
     expect(tokens.has("strategy")).toBe(true);
     expect(tokens.has("redis")).toBe(true);
   });
+
+  it("should preserve useful tokens for Chinese reasoning", () => {
+    const tokens = tokenize("自动检查点不起作用，需要修复持久化");
+    expect(tokens.size).toBeGreaterThan(0);
+    expect([...tokens].some(token => token.includes("检查点"))).toBe(true);
+  });
 });
 
 describe("jaccardSimilarity", () => {
@@ -120,6 +126,16 @@ describe("Analyzer", () => {
       const result = analyzer.analyze(history, {}, null, "contradictions");
       const contradictions = result.patterns.filter(p => p.type === "contradiction");
       expect(contradictions).toHaveLength(0);
+    });
+
+    it("should not flag two identical negative statements", () => {
+      const history: StoredThought[] = [
+        makeThought({ thought: "We should not use Redis cache in production", thoughtNumber: 1 }),
+        makeThought({ thought: "We should not use Redis cache in production", thoughtNumber: 2 }),
+      ];
+
+      const result = analyzer.analyze(history, {}, null, "contradictions");
+      expect(result.patterns.filter(pattern => pattern.type === "contradiction")).toHaveLength(0);
     });
   });
 

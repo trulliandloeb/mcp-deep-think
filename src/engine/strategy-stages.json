@@ -85,7 +85,7 @@
       "map_causes": ["eliminate_causes"],
       "eliminate_causes": ["isolate_root", "ask_why"],
       "isolate_root": ["verify"],
-      "verify": ["ask_why"]
+      "verify": []
     },
     "descriptions": {
       "describe_symptoms": "Describe observed symptoms precisely",

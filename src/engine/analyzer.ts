@@ -1,27 +1,8 @@
 import type { StoredThought, DeepThinkConfig, ReflectionResult, DetectedPattern, PracticeViolation, ProgressSummary, MetaCognitionAnalysis } from "../types.js";
-
-const STOP_WORDS = new Set([
-  "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
-  "have", "has", "had", "do", "does", "did", "will", "would", "could",
-  "should", "may", "might", "shall", "can", "need", "dare", "ought",
-  "used", "to", "of", "in", "for", "on", "with", "at", "by", "from",
-  "as", "into", "through", "during", "before", "after", "above", "below",
-  "between", "out", "off", "over", "under", "again", "further", "then",
-  "once", "here", "there", "when", "where", "why", "how", "all", "each",
-  "every", "both", "few", "more", "most", "other", "some", "such", "no",
-  "nor", "not", "only", "own", "same", "so", "than", "too", "very",
-  "just", "because", "but", "and", "or", "if", "while", "this", "that",
-  "these", "those", "it", "its", "i", "we", "you", "they", "he", "she",
-  "what", "which", "who", "whom", "think", "thought", "about",
-]);
+import { tokenizeSet } from "./tokenizer.js";
 
 export function tokenize(text: string): Set<string> {
-  const words = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .split(/\s+/)
-    .filter(w => w.length > 2 && !STOP_WORDS.has(w));
-  return new Set(words);
+  return tokenizeSet(text);
 }
 
 export function jaccardSimilarity(setA: Set<string>, setB: Set<string>): number {
@@ -34,6 +15,11 @@ export function jaccardSimilarity(setA: Set<string>, setB: Set<string>): number 
 
   const union = setA.size + setB.size - intersection;
   return union === 0 ? 0 : intersection / union;
+}
+
+function containsPhrase(text: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
 }
 
 export class Analyzer {
@@ -123,8 +109,11 @@ export class Analyzer {
         const textJ = history[j]!.thought.toLowerCase();
 
         for (const [pos, neg] of negationPairs) {
-          if ((textI.includes(pos!) && textJ.includes(neg!)) ||
-              (textI.includes(neg!) && textJ.includes(pos!))) {
+          const positiveI = containsPhrase(textI, pos!) && !containsPhrase(textI, neg!);
+          const negativeI = containsPhrase(textI, neg!);
+          const positiveJ = containsPhrase(textJ, pos!) && !containsPhrase(textJ, neg!);
+          const negativeJ = containsPhrase(textJ, neg!);
+          if ((positiveI && negativeJ) || (negativeI && positiveJ)) {
             const tokensI = tokenize(history[i]!.thought);
             const tokensJ = tokenize(history[j]!.thought);
             const sim = jaccardSimilarity(tokensI, tokensJ);

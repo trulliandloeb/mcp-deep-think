@@ -72,6 +72,15 @@ describe("CognitiveMemory persistence security", () => {
     expect(existsSync(join(dir, ".deep-think", "memory", "default.json"))).toBe(false);
   });
 
+  it("retrieves Chinese memory by related Chinese terms", () => {
+    const memory = new CognitiveMemory(config());
+    memory.store("自动检查点可以修复持久化状态丢失问题", "conclusion", ["持久化"]);
+
+    const results = memory.query("检查点持久化", 5);
+    expect(results).toHaveLength(1);
+    expect(results[0]?.node.content).toContain("自动检查点");
+  });
+
   it.runIf(process.platform !== "win32")("refuses to overwrite a symlinked library", () => {
     const memoryDir = join(dir, ".deep-think", "memory");
     mkdirSync(memoryDir, { recursive: true });

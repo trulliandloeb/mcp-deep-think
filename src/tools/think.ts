@@ -5,6 +5,7 @@ import type { CognitiveMemory } from "../engine/cognitive-memory.js";
 import type { CheckpointService } from "../persistence/checkpoint-service.js";
 import type { DeepThinkConfig, ThinkResponse } from "../types.js";
 import { processStageTransition } from "../engine/stage-flow.js";
+import { isKnownStrategy } from "../engine/strategy-catalog.js";
 
 export function registerThinkTool(
   server: McpServer,
@@ -78,12 +79,12 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         isRevision: z.boolean().optional().describe("Whether this revises previous thinking"),
         revisesThought: z.number().int().min(1).optional().describe("Which thought is being reconsidered"),
         branchFromThought: z.number().int().min(1).optional().describe("Branching point thought number"),
-        branchId: z.string().optional().describe("Branch identifier"),
+        branchId: z.string().min(1).optional().describe("Branch identifier"),
         needsMoreThoughts: z.boolean().optional().describe("If more thoughts are needed beyond estimate"),
-        strategy: z.string().optional().describe("Reasoning strategy to apply"),
+        strategy: z.string().min(1).optional().describe("Reasoning strategy to apply"),
         dependsOn: z.array(z.number().int().min(1)).optional().describe("Thought numbers this depends on"),
         // Sprint 1: Stage flow + Meta-cognition
-        stage: z.string().optional().describe("Current stage in the active strategy flow (see strategize for available stages)"),
+        stage: z.string().min(1).optional().describe("Current stage in the active strategy flow (see strategize for available stages)"),
         reasoningQuality: z.enum(["low", "medium", "high"]).optional().describe("Rate this step: high/medium/low. Recommended — enables meta-cognitive reflection."),
         // Sprint 2: Experimental meta-thought
         meta_thought: z.string().optional().describe("[Experimental] Reflect on your own reasoning — note uncertainty, biases, or assumptions you're aware of."),
@@ -107,13 +108,56 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
       },
     },
     async (args) => {
-      if (args.strategy) {
-        store.setActiveStrategy(args.strategy);
+      const feedback: string[] = [];
+      const previousStrategy = store.getActiveStrategy();
+      if (args.strategy && !isKnownStrategy(config, args.strategy)) {
+        return toolError(`Unknown strategy: ${args.strategy}. Use strategize(operation: "list") to see available strategies.`);
+      }
+
+      const activeStrategy = args.strategy ?? previousStrategy;
+      const strategyChanged = args.strategy !== undefined && args.strategy !== previousStrategy;
+      const prospectiveStageState = strategyChanged
+        ? { currentStage: null, stageHistory: [] }
+        : store.getStageState();
+
+      if (args.stage && !activeStrategy) {
+        return toolError("stage requires an active strategy");
+      }
+
+      const stageResult = activeStrategy
+        ? processStageTransition(activeStrategy, args.stage, prospectiveStageState)
+        : null;
+      if (args.stage && stageResult?.stageWarning) {
+        return toolError(stageResult.stageWarning);
+      }
+
+      const hasBranchSource = args.branchFromThought !== undefined;
+      const hasBranchId = args.branchId !== undefined;
+      if (hasBranchSource !== hasBranchId) {
+        return toolError("branchFromThought and branchId must be provided together");
+      }
+      if (hasBranchSource && !store.getThought(args.branchFromThought!)) {
+        return toolError(`Branch source thought not found: ${args.branchFromThought}`);
+      }
+
+      const hasRevision = args.isRevision === true;
+      const hasRevisionTarget = args.revisesThought !== undefined;
+      if (hasRevision !== hasRevisionTarget) {
+        return toolError("isRevision=true and revisesThought must be provided together");
+      }
+      if (hasRevisionTarget && !store.getThought(args.revisesThought!)) {
+        return toolError(`Revision target thought not found: ${args.revisesThought}`);
+      }
+
+      if (strategyChanged) {
+        store.setActiveStrategy(args.strategy!);
       }
 
       const stored = store.addThought(args);
+      if (args.stage && stageResult?.currentStage) {
+        store.advanceStage(stageResult.currentStage);
+      }
       const history = store.getHistory();
-      const feedback: string[] = [];
 
       // --- Auto-recall from cognitive memory ---
       if (memory.isEnabled() && config.memory.autoRecall) {
@@ -126,36 +170,20 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         }
       }
 
-      // --- Stage flow processing ---
       let currentStage: string | null = null;
       let nextValidStages: string[] = [];
       let stageProgress: string | null = null;
-
-      const activeStrategy = store.getActiveStrategy();
-      if (activeStrategy) {
-        const stageResult = processStageTransition(
-          activeStrategy,
-          args.stage,
-          store.getStageState()
-        );
-
-        // Advance stage if valid (no warning = valid transition)
+      if (stageResult) {
         if (stageResult.stageWarning) {
           feedback.push(stageResult.stageWarning);
-        } else if (args.stage && stageResult.currentStage) {
-          store.advanceStage(stageResult.currentStage);
         }
-
         currentStage = stageResult.currentStage ?? store.getStageState().currentStage;
         nextValidStages = stageResult.nextValidStages;
         stageProgress = stageResult.stageProgress;
 
-        // Hint stage description for next stage
         if (stageResult.stageDescription && !stageResult.stageWarning) {
           feedback.push(`Stage "${currentStage}": ${stageResult.stageDescription}`);
         }
-
-        // Terminal stage reached
         if (nextValidStages.length === 0 && currentStage) {
           feedback.push(`Strategy "${activeStrategy}" has reached its final stage. Consider reflecting on the complete chain.`);
         }
@@ -242,4 +270,11 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
       };
     }
   );
+}
+
+function toolError(message: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: message }],
+  };
 }

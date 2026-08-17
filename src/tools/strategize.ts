@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ThoughtStore } from "../engine/thought-store.js";
-import type { DeepThinkConfig, Strategy } from "../types.js";
-import { BUILT_IN_STRATEGIES } from "../engine/strategies.js";
+import type { DeepThinkConfig } from "../types.js";
+import { getAllStrategies } from "../engine/strategy-catalog.js";
 import { getStageInfo, hasStageFlow } from "../engine/stage-flow.js";
 
 export function registerStrategizeTool(server: McpServer, store: ThoughtStore, config: DeepThinkConfig): void {
@@ -116,17 +116,4 @@ Operations:
       }
     }
   );
-}
-
-function getAllStrategies(config: DeepThinkConfig): Strategy[] {
-  const custom: Strategy[] = config.strategies.custom.map(cs => ({
-    name: cs.name,
-    description: cs.description,
-    steps: cs.steps,
-    guidingQuestions: [],
-    reflectChecks: [],
-    whenToUse: cs.description,
-  }));
-
-  return [...BUILT_IN_STRATEGIES, ...custom];
 }

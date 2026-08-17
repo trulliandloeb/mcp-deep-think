@@ -63,8 +63,9 @@ export class ThoughtStore {
   }
 
   setActiveStrategy(strategy: string | null): void {
+    if (this.activeStrategy === strategy) return;
     this.activeStrategy = strategy;
-    // Reset stage state when switching strategy
+    // Reset stage state only when switching to a different strategy.
     this.stageState = { currentStage: null, stageHistory: [] };
   }
 

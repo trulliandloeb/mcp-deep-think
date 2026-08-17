@@ -26,7 +26,7 @@ export interface StageFlowResult {
 }
 
 // Inline stage data — used as fallback when JSON file is unavailable (bun compile)
-const INLINE_STAGE_DATA: Record<string, StageDefinition> = {
+export const INLINE_STAGE_DATA: Record<string, StageDefinition> = {
   "first-principles": {
     stages: ["identify_problem", "list_assumptions", "challenge_assumptions", "find_fundamentals", "rebuild", "validate", "synthesize"],
     transitions: {
@@ -113,7 +113,7 @@ const INLINE_STAGE_DATA: Record<string, StageDefinition> = {
       map_causes: ["eliminate_causes"],
       eliminate_causes: ["isolate_root", "ask_why"],
       isolate_root: ["verify"],
-      verify: ["ask_why"],
+      verify: [],
     },
     descriptions: {
       describe_symptoms: "Describe observed symptoms precisely",

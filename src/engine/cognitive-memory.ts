@@ -9,27 +9,7 @@ import {
   ensurePrivateDirectory,
   readUtf8FileNoFollow,
 } from "../persistence/safe-json-file.js";
-
-// ============================================================================
-// Term-frequency helpers (Unicode support is added in the reasoning task)
-// ============================================================================
-
-const STOP_WORDS = new Set([
-  "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
-  "have", "has", "had", "do", "does", "did", "will", "would", "could",
-  "should", "may", "might", "shall", "can", "need", "to", "of", "in",
-  "for", "on", "with", "at", "by", "from", "as", "into", "through",
-  "about", "that", "this", "it", "its", "and", "or", "but", "not",
-  "so", "if", "then", "than", "when", "what", "which", "who", "how",
-]);
-
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter(word => word.length > 1 && !STOP_WORDS.has(word));
-}
+import { tokenizeTerms } from "./tokenizer.js";
 
 function termFrequency(tokens: string[]): Map<string, number> {
   const tf = new Map<string, number>();
@@ -109,11 +89,11 @@ export class CognitiveMemory {
   query(queryText: string, limit = 5): Array<{ node: MemoryNode; score: number }> {
     if (this.nodes.length === 0) return [];
 
-    const queryTf = termFrequency(tokenize(queryText));
+    const queryTf = termFrequency(tokenizeTerms(queryText));
     return this.nodes
       .map(node => ({
         node,
-        score: cosineSimilarity(queryTf, termFrequency(tokenize(`${node.content} ${node.tags.join(" ")}`))),
+        score: cosineSimilarity(queryTf, termFrequency(tokenizeTerms(`${node.content} ${node.tags.join(" ")}`))),
       }))
       .filter(result => result.score > 0)
       .sort((a, b) => b.score - a.score)

@@ -16,7 +16,7 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 | Per-repo config | ❌ | ✅ `.deep-think.json` | ✅ `.deep-think.json` |
 | **Reasoning quality tracking** | ❌ | ❌ | ✅ `high/medium/low` per step |
 | **Stage flow state machine** | ❌ | ❌ | ✅ Guided transitions |
-| **Cognitive memory** | ❌ | ❌ | ✅ TF-IDF + knowledge graph |
+| **Cognitive memory** | ❌ | ❌ | ✅ Unicode term-similarity + knowledge graph |
 | **Meta-cognition analysis** | ❌ | ❌ | ✅ Quality trends & weak spots |
 | **Markdown/Mermaid export** | ❌ | ❌ | ✅ Reports & flowcharts |
 
@@ -235,7 +235,7 @@ Cognitive knowledge graph for cross-session knowledge accumulation. Disabled by 
 
 **How it works:**
 - **Store** key conclusions, hypotheses, evidence as nodes
-- **Query** by natural language — TF-IDF similarity ranking
+- **Query** by natural language — Unicode-aware term-frequency cosine ranking
 - **Connect** nodes with typed relationships to build a knowledge graph
 - **Multi-library** — isolate knowledge per project or topic
 
@@ -255,7 +255,7 @@ User: strategize → set "first-principles"
       ...
 ```
 
-The stage flow acts as a navigation engine — it suggests the next step but never blocks. You can always override by setting any `stage` value.
+The stage flow acts as a navigation engine and validates transitions before a thought is stored. Unknown strategies, unknown stages, and invalid jumps return an error without mutating the thought chain.
 
 ## Meta-Cognition
 

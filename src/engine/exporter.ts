@@ -134,7 +134,7 @@ export class ExportEngine {
     lines.push(`| Branches explored | ${prog.branchesExplored} |`);
     lines.push(`| Avg confidence | ${prog.averageConfidence ?? "N/A"} |`);
     lines.push(`| Confidence trend | ${prog.confidenceTrend} |`);
-    lines.push(`| Est. completion | ${Math.round(prog.estimatedCompletion * 100)}% |`);
+    lines.push(`| Est. completion | ${Math.round(prog.estimatedCompletion)}% |`);
     lines.push("");
 
     // Suggestions
@@ -169,8 +169,10 @@ export class ExportEngine {
     const styles: string[] = [];
     const now = new Date().toISOString();
 
+    const mainHistory = history.filter(thought => !thought.branchId);
+
     // Main chain nodes
-    for (const t of history) {
+    for (const t of mainHistory) {
       const nodeId = `T${t.thoughtNumber}`;
       const label = this.mermaidLabel(t);
       lines.push(`    ${nodeId}[${label}]`);
@@ -181,9 +183,9 @@ export class ExportEngine {
     }
 
     // Main chain edges
-    for (let i = 1; i < history.length; i++) {
-      const prev = history[i - 1];
-      const curr = history[i];
+    for (let i = 1; i < mainHistory.length; i++) {
+      const prev = mainHistory[i - 1];
+      const curr = mainHistory[i];
       const prevId = `T${prev.thoughtNumber}`;
       const currId = `T${curr.thoughtNumber}`;
 
