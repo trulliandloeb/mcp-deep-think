@@ -138,8 +138,13 @@
       "properties": {
         "directory": {
           "type": "string",
-          "description": "Directory for checkpoint files (relative to repo root)",
+          "description": "Directory for checkpoint files (relative to config root)",
           "default": ".deep-think/sessions"
+        },
+        "stateDirectory": {
+          "type": "string",
+          "description": "Directory for native session state (relative to config root)",
+          "default": ".deep-think/state"
         },
         "maxCheckpoints": {
           "type": "integer",
@@ -151,6 +156,20 @@
           "type": "boolean",
           "description": "Enable interval-based automatic checkpoints",
           "default": true
+        },
+        "lockTimeoutMs": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 60000,
+          "description": "Maximum wait for a session or memory lock",
+          "default": 5000
+        },
+        "staleLockMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "description": "Age after which a dead-owner lock can be recovered",
+          "default": 30000
         }
       },
       "additionalProperties": false

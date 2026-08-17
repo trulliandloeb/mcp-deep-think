@@ -36,6 +36,11 @@ export function loadConfig(configPath?: string): DeepThinkConfig {
     config.persistence.directory,
     "persistence.directory",
   );
+  config.persistence.stateDirectory = resolveStorageDirectory(
+    configRoot,
+    config.persistence.stateDirectory,
+    "persistence.stateDirectory",
+  );
   config.memory.directory = resolveStorageDirectory(
     configRoot,
     config.memory.directory,

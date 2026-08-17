@@ -28,8 +28,11 @@ export const DEFAULT_CONFIG: DeepThinkConfig = {
   },
   persistence: {
     directory: ".deep-think/sessions",
+    stateDirectory: ".deep-think/state",
     maxCheckpoints: 10,
     autoSave: true,
+    lockTimeoutMs: 5000,
+    staleLockMs: 30000,
   },
   memory: {
     enabled: false,

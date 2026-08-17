@@ -146,6 +146,37 @@ export interface CheckpointInfo {
 }
 
 // ============================================================================
+// Native Session Types (v0.6)
+// ============================================================================
+
+export interface SessionRecord {
+  schemaVersion: 1;
+  sessionId: string;
+  name: string | null;
+  projectNamespace: string | null;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  thoughtHistory: StoredThought[];
+  branches: Record<string, StoredThought[]>;
+  activeStrategy: string | null;
+  stageState: { currentStage: string | null; stageHistory: string[] };
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  name: string | null;
+  projectNamespace: string | null;
+  revision: number;
+  thoughtCount: number;
+  branchCount: number;
+  activeStrategy: string | null;
+  currentStage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================================================
 // Strategy Types
 // ============================================================================
 
@@ -259,6 +290,9 @@ export interface ReflectionConfig {
 
 export interface PersistenceConfig {
   directory: string;
+  stateDirectory: string;
   maxCheckpoints: number;
   autoSave: boolean;
+  lockTimeoutMs: number;
+  staleLockMs: number;
 }

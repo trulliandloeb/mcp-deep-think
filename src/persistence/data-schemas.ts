@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CheckpointData, MemoryNode } from "../types.js";
+import type { CheckpointData, MemoryNode, SessionRecord } from "../types.js";
 
 const storedThoughtSchema = z.object({
   thought: z.string(),
@@ -49,6 +49,20 @@ const librarySchema = z.object({
   }),
 });
 
+const sessionRecordSchema = z.object({
+  schemaVersion: z.literal(1),
+  sessionId: z.string().uuid(),
+  name: z.string().max(128).nullable(),
+  projectNamespace: z.string().max(128).nullable(),
+  revision: z.number().int().min(0),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  thoughtHistory: z.array(storedThoughtSchema),
+  branches: z.record(z.array(storedThoughtSchema)),
+  activeStrategy: z.string().nullable(),
+  stageState: stageStateSchema,
+});
+
 function formatIssues(error: z.ZodError): string {
   return error.issues.map(issue => `${issue.path.join(".") || "root"}: ${issue.message}`).join("; ");
 }
@@ -67,4 +81,12 @@ export function parseLibraryData(value: unknown): { nodes: MemoryNode[]; meta: {
     throw new Error(`Invalid memory library data: ${formatIssues(result.error)}`);
   }
   return result.data;
+}
+
+export function parseSessionRecord(value: unknown): SessionRecord {
+  const result = sessionRecordSchema.safeParse(value);
+  if (!result.success) {
+    throw new Error(`Invalid session data: ${formatIssues(result.error)}`);
+  }
+  return result.data as SessionRecord;
 }

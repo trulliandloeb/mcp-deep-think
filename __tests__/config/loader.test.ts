@@ -25,6 +25,7 @@ describe("loadConfig", () => {
     expect(config.memory.enabled).toBe(false);
     expect(config.memory.directory).toBe(join(testDir, ".deep-think", "memory"));
     expect(config.persistence.directory).toBe(join(testDir, ".deep-think", "sessions"));
+    expect(config.persistence.stateDirectory).toBe(join(testDir, ".deep-think", "state"));
     expect(config.memory.maxNodes).toBe(1000);
   });
 
@@ -86,6 +87,8 @@ describe("loadConfig", () => {
     [{ memory: { enabled: "false" } }, "memory.enabled"],
     [{ memory: { maxNodes: 0 } }, "memory.maxNodes"],
     [{ persistence: { maxCheckpoints: 0 } }, "persistence.maxCheckpoints"],
+    [{ persistence: { lockTimeoutMs: 0 } }, "persistence.lockTimeoutMs"],
+    [{ persistence: { staleLockMs: 0 } }, "persistence.staleLockMs"],
     [{ thinking: { autoCheckpointEvery: -1 } }, "thinking.autoCheckpointEvery"],
     [{ strategies: { custom: {} } }, "strategies.custom"],
     [{ unknownSection: {} }, "unknownSection"],

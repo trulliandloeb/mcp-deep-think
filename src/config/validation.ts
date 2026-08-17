@@ -41,8 +41,11 @@ const reflectionSchema = z.object({
 
 const persistenceSchema = z.object({
   directory: z.string().min(1),
+  stateDirectory: z.string().min(1),
   maxCheckpoints: z.number().int().min(1),
   autoSave: z.boolean(),
+  lockTimeoutMs: z.number().int().min(50).max(60_000),
+  staleLockMs: z.number().int().min(1000).max(3_600_000),
 }).strict();
 
 const memorySchema = z.object({
