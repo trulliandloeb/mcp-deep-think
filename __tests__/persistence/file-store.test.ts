@@ -128,15 +128,12 @@ describe("FileStore", () => {
     });
   });
 
-  describe("name sanitization", () => {
-    it("should sanitize checkpoint names to prevent path traversal", async () => {
+  describe("name validation", () => {
+    it("should reject checkpoint names containing path traversal", async () => {
       const checkpoint = makeCheckpoint("../../etc/passwd");
-      await store.save("../../etc/passwd", checkpoint);
 
-      // Should not create files outside the directory
-      const list = await store.list();
-      expect(list).toHaveLength(1);
-      expect(list[0]!.name).toBe("../../etc/passwd");
+      await expect(store.save("../../etc/passwd", checkpoint)).rejects.toThrow(/invalid checkpoint name/i);
+      expect(await store.list()).toEqual([]);
     });
   });
 });
