@@ -4,6 +4,7 @@ import type { ThoughtStore } from "../engine/thought-store.js";
 import type { CognitiveMemory } from "../engine/cognitive-memory.js";
 import type { SessionManager } from "../engine/session-manager.js";
 import type { CheckpointService } from "../persistence/checkpoint-service.js";
+import type { SessionCheckpointService } from "../persistence/session-checkpoint-service.js";
 import type { DeepThinkConfig, ThinkResponse, ThoughtData } from "../types.js";
 import { processStageTransition } from "../engine/stage-flow.js";
 import { isKnownStrategy } from "../engine/strategy-catalog.js";
@@ -25,6 +26,7 @@ export function registerThinkTool(
   memory: CognitiveMemory,
   legacyCheckpoints: CheckpointService,
   sessions: SessionManager,
+  sessionCheckpoints: SessionCheckpointService,
 ): void {
   server.registerTool(
     "think",
@@ -82,6 +84,17 @@ export function registerThinkTool(
             toolArgs.expectedRevision,
             store => executeThink(toolArgs, store, config, memory),
           );
+          try {
+            const automatic = await sessionCheckpoints.maybeAutoSave(outcome.record);
+            outcome.result.autoCheckpoint = automatic;
+            if (automatic.saved) {
+              outcome.result.feedback.push(`Automatic checkpoint saved: ${automatic.name}`);
+            }
+          } catch (checkpointError) {
+            const message = checkpointError instanceof Error ? checkpointError.message : String(checkpointError);
+            outcome.result.autoCheckpoint = { saved: false, error: message };
+            outcome.result.feedback.push(`Automatic checkpoint failed: ${message}`);
+          }
           return success({
             ...outcome.result,
             sessionId: outcome.record.sessionId,

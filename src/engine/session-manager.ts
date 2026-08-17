@@ -34,6 +34,13 @@ export class SessionManager {
     return this.repository.fork(sessionId, options);
   }
 
+  createFromState(
+    state: Pick<SessionRecord, "thoughtHistory" | "branches" | "activeStrategy" | "stageState">,
+    options?: CreateSessionOptions,
+  ): Promise<SessionRecord> {
+    return this.repository.createFromState(state, options);
+  }
+
   delete(sessionId: string, expectedRevision?: number): Promise<boolean> {
     return this.repository.delete(sessionId, expectedRevision);
   }

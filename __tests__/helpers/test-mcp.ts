@@ -12,6 +12,7 @@ import { registerStrategizeTool } from "../../src/tools/strategize.js";
 import { registerMemoryTool } from "../../src/tools/memory.js";
 import { SessionManager } from "../../src/engine/session-manager.js";
 import { registerSessionTool } from "../../src/tools/session.js";
+import { SessionCheckpointService } from "../../src/persistence/session-checkpoint-service.js";
 import type { DeepThinkConfig } from "../../src/types.js";
 
 export async function createTestMcp(config: DeepThinkConfig) {
@@ -20,10 +21,11 @@ export async function createTestMcp(config: DeepThinkConfig) {
   const memory = new CognitiveMemory(config);
   const checkpoints = new CheckpointService(store, config);
   const sessions = new SessionManager(config);
+  const sessionCheckpoints = new SessionCheckpointService(config, sessions);
   registerSessionTool(server, sessions);
-  registerThinkTool(server, store, config, memory, checkpoints, sessions);
+  registerThinkTool(server, store, config, memory, checkpoints, sessions, sessionCheckpoints);
   registerBranchTool(server, store, config, sessions);
-  registerCheckpointTool(server, checkpoints);
+  registerCheckpointTool(server, checkpoints, sessionCheckpoints, sessions);
   registerReflectTool(server, store, config, sessions);
   registerStrategizeTool(server, store, config, sessions);
   registerMemoryTool(server, memory, config);

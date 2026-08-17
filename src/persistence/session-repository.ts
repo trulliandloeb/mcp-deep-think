@@ -138,26 +138,31 @@ export class SessionRepository {
 
   async fork(sessionId: string, options: CreateSessionOptions = {}): Promise<SessionRecord> {
     const source = await this.read(sessionId);
-    const fork = await this.create({
+    return this.createFromState(source, {
       name: options.name ?? (source.name ? `${source.name}-fork` : undefined),
       projectNamespace: options.projectNamespace ?? source.projectNamespace ?? undefined,
     });
-    const copied = structuredClone(source);
-    copied.sessionId = fork.sessionId;
-    copied.name = fork.name;
-    copied.projectNamespace = fork.projectNamespace;
-    copied.revision = 0;
-    copied.createdAt = fork.createdAt;
-    copied.updatedAt = fork.updatedAt;
-    copied.thoughtHistory = copied.thoughtHistory.map(thought => ({ ...thought, sessionId: fork.sessionId }));
-    copied.branches = Object.fromEntries(
-      Object.entries(copied.branches).map(([name, thoughts]) => [
-        name,
-        thoughts.map(thought => ({ ...thought, sessionId: fork.sessionId })),
-      ]),
-    );
+  }
+
+  async createFromState(
+    state: Pick<SessionRecord, "thoughtHistory" | "branches" | "activeStrategy" | "stageState">,
+    options: CreateSessionOptions = {},
+  ): Promise<SessionRecord> {
+    const created = await this.create(options);
+    const copied: SessionRecord = {
+      ...created,
+      thoughtHistory: structuredClone(state.thoughtHistory).map(thought => ({ ...thought, sessionId: created.sessionId })),
+      branches: Object.fromEntries(
+        Object.entries(structuredClone(state.branches)).map(([name, thoughts]) => [
+          name,
+          thoughts.map(thought => ({ ...thought, sessionId: created.sessionId })),
+        ]),
+      ),
+      activeStrategy: state.activeStrategy,
+      stageState: structuredClone(state.stageState),
+    };
     const validated = parseSessionRecord(copied);
-    atomicWriteJson(this.directory, this.sessionPath(fork.sessionId), validated);
+    atomicWriteJson(this.directory, this.sessionPath(created.sessionId), validated);
     return validated;
   }
 
