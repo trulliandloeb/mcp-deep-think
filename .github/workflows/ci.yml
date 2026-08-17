@@ -42,6 +42,11 @@ jobs:
       - name: Build and smoke Node dist
         run: npm run smoke:dist
 
+      - name: Verify ephemeral sessions and concurrent memory
+        run: |
+          npm run smoke:session
+          npm run smoke:memory
+
       - name: Build and smoke Bun bundle
         run: npm run smoke:bun
 

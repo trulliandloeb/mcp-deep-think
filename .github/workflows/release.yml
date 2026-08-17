@@ -42,6 +42,8 @@ jobs:
       - name: Build and smoke distributions
         run: |
           npm run smoke:dist
+          npm run smoke:session
+          npm run smoke:memory
           npm run smoke:bun
           npm run smoke:bin
           npm run build:bin:linux

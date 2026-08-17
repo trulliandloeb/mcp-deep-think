@@ -6,7 +6,7 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 
 ## What's Different
 
-| Feature | Sequential Thinking | Original mcp-deep-think | **This Fork (v0.5)** |
+| Feature | Sequential Thinking | Original mcp-deep-think | **This Fork (v0.6)** |
 |---------|:---:|:---:|:---:|
 | Thought recording | ✅ | ✅ Enhanced | ✅ Enhanced |
 | Persistence | ❌ | ✅ Checkpoints | ✅ Checkpoints |
@@ -19,15 +19,16 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 | **Cognitive memory** | ❌ | ❌ | ✅ Unicode term-similarity + knowledge graph |
 | **Meta-cognition analysis** | ❌ | ❌ | ✅ Quality trends & weak spots |
 | **Markdown/Mermaid export** | ❌ | ❌ | ✅ Reports & flowcharts |
+| **Native multi-session state** | ❌ | ❌ | ✅ File-backed UUID sessions + revisions |
 
 ## Quick Start
 
 ### Install
 
-**Option A: npm (requires Node.js; available after the v0.5 package is published)**
+**Option A: npm (requires Node.js; available after the v0.6 package is published)**
 
 ```bash
-npm install -g mcp-deep-think@0.5.0
+npm install -g mcp-deep-think@0.6.0
 ```
 
 Until publication, build from this repository using Option B or C.
@@ -100,14 +101,24 @@ Or with the compiled binary:
 }
 ```
 
-> **CLI lifecycle:** v0.5 keeps one thought chain in one server process. Clients that launch a fresh stdio process for every tool call must use a keep-alive connection for an interactive chain. A shared keep-alive process is single-chain and must not be shared by concurrent agents. Native file-backed multi-session isolation is planned for v0.6.
+> **CLI lifecycle:** v0.6 persists explicit `sessionId` state after each mutation. Independent ephemeral CLI calls and daemon restarts can continue safely; keep-alive is now only a performance optimization. Omitting `sessionId` still uses deprecated process-local legacy state for v0.5 compatibility.
 
 ### Use
 
-6 tools available:
+Create a session once, then carry its ID and returned revision:
+
+```text
+session(create) → {sessionId, revision: 0}
+think(sessionId, expectedRevision: 0, ...) → {revision: 1}
+think(sessionId, expectedRevision: 1, ...) → {revision: 2}
+reflect(sessionId, ...) → reads revision 2 from disk
+```
+
+7 tools available:
 
 | Tool | Purpose |
 |------|---------|
+| **session** | Create/list/get/reset/fork/delete isolated reasoning sessions |
 | **think** | Record a reasoning step with quality rating and stage navigation |
 | **reflect** | Analyze thought chain — patterns, gaps, quality trends, or export |
 | **branch** | List, compare, and merge reasoning branches |
@@ -117,12 +128,29 @@ Or with the compiled binary:
 
 ## Tools
 
+### `session`
+
+Native session operations:
+
+| Operation | Main parameters | Effect |
+|-----------|-----------------|--------|
+| `create` | optional `name`, `projectNamespace` | Create UUID session at revision 0 |
+| `get` | `sessionId` | Read summary and current revision |
+| `list` | optional `projectNamespace` | List persisted sessions |
+| `reset` | `sessionId`, optional `expectedRevision` | Clear state and increment revision |
+| `fork` | `sessionId`, optional `name` | Copy live state into a new revision-0 session |
+| `delete` | `sessionId`, optional `expectedRevision` | Delete one session |
+
+All state-changing session-aware tools accept `expectedRevision`. A stale value returns an explicit revision conflict instead of silently overwriting another agent's work.
+
 ### `think`
 
 Enhanced drop-in replacement for `sequentialthinking`. Records a thought step with structured metadata and stage-guided navigation.
 
 | Parameter | Type | Required | Description |
 |-----------|------|:---:|-------------|
+| `sessionId` | UUID | recommended | Persisted session; omission uses deprecated legacy state |
+| `expectedRevision` | integer | — | Reject stale mutation instead of overwriting |
 | `thought` | string | ✅ | Your current thinking step |
 | `thoughtNumber` | number | ✅ | Current position (1-indexed) |
 | `totalThoughts` | number | ✅ | Estimated total (adjustable) |
@@ -142,7 +170,7 @@ Enhanced drop-in replacement for `sequentialthinking`. Records a thought step wi
 
 💡 `reasoningQuality` is recommended on every step — it powers meta-cognitive analysis in `reflect`.
 
-**Output includes:** thought metadata, active feedback (warnings about loops, confidence drops, missing tags), and if a strategy is active: `currentStage`, `nextValidStages`, and `stageProgress` (e.g. "3/7") to guide your flow.
+**Output includes:** `sessionId`, committed `revision`, thought metadata, active feedback, stage navigation, and session-scoped auto-checkpoint status.
 
 ### `reflect`
 
@@ -150,6 +178,7 @@ Analyzes the thought chain. The key differentiator — this tool **reads** thoug
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
+| `sessionId` | UUID | legacy if omitted | Session to read |
 | `focus` | enum | `"all"` | See modes below |
 | `format` | enum | `"json"` | `"json"`, `"markdown"`, `"mermaid"` |
 
@@ -178,6 +207,8 @@ Manage alternative reasoning paths.
 
 | Parameter | Type | Required | Description |
 |-----------|------|:---:|-------------|
+| `sessionId` | UUID | legacy if omitted | Session containing branches |
+| `expectedRevision` | integer | merge | Conflict protection for merge |
 | `operation` | enum | ✅ | `"list"`, `"compare"`, `"merge"` |
 | `branchA` | string | compare/merge | First branch ID |
 | `branchB` | string | compare/merge | Second branch ID |
@@ -193,10 +224,13 @@ Save and restore reasoning state, including stage flow position.
 
 | Parameter | Type | Required | Description |
 |-----------|------|:---:|-------------|
-| `operation` | enum | ✅ | `"save"`, `"load"`, `"list"`, `"delete"` |
-| `name` | string | save/load/delete | Checkpoint name |
+| `sessionId` | UUID | recommended | Session checkpoint namespace |
+| `expectedRevision` | integer | load/import | Conflict protection |
+| `operation` | enum | ✅ | `"save"`, `"load"`, `"list"`, `"delete"`, `"fork"`, `"import-legacy"` |
+| `name` | string | except list | Checkpoint name |
+| `newSessionName` | string | fork | Optional fork name |
 
-Checkpoints are stored as private, atomically replaced JSON in `.deep-think/sessions/` (configurable). Stage flow state is preserved across save/load. When `persistence.autoSave=true`, a checkpoint is created every `thinking.autoCheckpointEvery` valid thoughts; custom strategy `checkpoints` can also name stages that trigger a save.
+Explicit-session checkpoints are stored under `.deep-think/sessions/session-<uuid>/`. Restore retains the target session ID and increments its revision; fork creates a new revision-0 session. `import-legacy` is the explicit migration path for v0.5 global checkpoints. Auto-checkpoints are written only after the session revision commits.
 
 ### `strategize`
 
@@ -204,6 +238,8 @@ Switch reasoning strategies with stage flow navigation.
 
 | Parameter | Type | Required | Description |
 |-----------|------|:---:|-------------|
+| `sessionId` | UUID | get/set | Session strategy state |
+| `expectedRevision` | integer | set | Conflict protection |
 | `operation` | enum | ✅ | `"set"`, `"get"`, `"list"` |
 | `strategy` | string | set | Strategy name |
 
@@ -229,19 +265,21 @@ Cognitive knowledge graph for cross-session knowledge accumulation. Disabled by 
 | Parameter | Type | Required | Description |
 |-----------|------|:---:|-------------|
 | `operation` | enum | ✅ | `"store"`, `"query"`, `"connect"`, `"list-libraries"`, `"switch-library"` |
-| `content` | string | store/query | Content to store or search query |
+| `content` | string | store | Content to store |
+| `query` | string | query | Search query |
 | `type` | enum | store | `"thought"`, `"hypothesis"`, `"evidence"`, `"conclusion"` |
 | `tags` | string[] | — | Tags for retrieval |
 | `sourceId` | string | connect | Source node ID |
 | `targetId` | string | connect | Target node ID |
 | `relation` | enum | connect | `"supports"`, `"contradicts"`, `"refines"`, `"depends-on"`, `"generalizes"`, `"exemplifies"` |
-| `library` | string | switch | Library name |
+| `library` | string | store/query/connect | Explicit library; omission uses configured default |
 
 **How it works:**
 - **Store** key conclusions, hypotheses, evidence as nodes
 - **Query** by natural language — Unicode-aware term-frequency cosine ranking
 - **Connect** nodes with typed relationships to build a knowledge graph
-- **Multi-library** — isolate knowledge per project or topic
+- **Multi-library** — explicit per-call isolation; each mutation locks, reloads latest state, and writes revision+1
+- **switch-library** — deprecated process-local fallback only; do not use it for concurrent callers
 
 ## Stage Flow
 
@@ -330,7 +368,11 @@ Create `.deep-think.json` in your repo root. Relative persistence and memory dir
   },
   "persistence": {
     "directory": ".deep-think/sessions",
-    "maxCheckpoints": 10
+    "stateDirectory": ".deep-think/state",
+    "maxCheckpoints": 10,
+    "autoSave": true,
+    "lockTimeoutMs": 5000,
+    "staleLockMs": 30000
   }
 }
 ```

@@ -34,6 +34,8 @@
     "smoke:dist": "npm run build && node scripts/smoke-mcp.mjs node dist/index.js",
     "smoke:bun": "npm run build:bun && node scripts/smoke-mcp.mjs bun dist/mcp-deep-think.js",
     "smoke:bin": "npm run build:bin && node scripts/smoke-mcp.mjs ./mcp-deep-think",
+    "smoke:session": "node scripts/smoke-ephemeral-session.mjs node dist/index.js",
+    "smoke:memory": "node scripts/smoke-memory-concurrency.mjs node dist/index.js",
     "clean": "node scripts/clean.mjs",
     "prepublishOnly": "npm run check:version && npm run build && npm test && node scripts/smoke-mcp.mjs node dist/index.js"
   },

@@ -32,14 +32,20 @@ try {
 
   const tools = await client.listTools();
   const names = tools.tools.map(tool => tool.name).sort();
-  const expected = ["branch", "checkpoint", "memory", "reflect", "strategize", "think"];
+  const expected = ["branch", "checkpoint", "memory", "reflect", "session", "strategize", "think"];
   if (JSON.stringify(names) !== JSON.stringify(expected)) {
     throw new Error(`Unexpected tools: ${JSON.stringify(names)}`);
   }
 
+  const created = await client.callTool({ name: "session", arguments: { operation: "create", name: "smoke" } });
+  if (created.isError) throw new Error(`Session smoke failed: ${JSON.stringify(created.content)}`);
+  const createdText = created.content.find(item => item.type === "text")?.text ?? "{}";
+  const session = JSON.parse(createdText);
   const result = await client.callTool({
     name: "think",
     arguments: {
+      sessionId: session.sessionId,
+      expectedRevision: 0,
       thought: "smoke test",
       thoughtNumber: 1,
       totalThoughts: 1,
@@ -48,7 +54,7 @@ try {
     },
   });
   if (result.isError) throw new Error(`Think smoke failed: ${JSON.stringify(result.content)}`);
-  console.log(JSON.stringify({ ok: true, version, tools: names }, null, 2));
+  console.log(JSON.stringify({ ok: true, version, tools: names, sessionId: session.sessionId }, null, 2));
 } finally {
   await client.close().catch(() => undefined);
   await rm(cwd, { recursive: true, force: true });
