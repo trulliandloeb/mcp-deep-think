@@ -190,6 +190,49 @@ describe("Analyzer", () => {
       const result = analyzerWithConfig.analyze(history, {}, null, "all");
       expect(result.practiceViolations.length).toBeGreaterThan(0);
     });
+
+    it("should surface configured rules, review checklist, and strategy checks", () => {
+      const config = structuredClone(DEFAULT_CONFIG);
+      config.practices.rules = ["Keep migrations reversible"];
+      config.practices.reviewChecklist = ["Review rollback plan"];
+      const result = new Analyzer(config).analyze([
+        makeThought({ thought: "analyze migration", thoughtNumber: 1 }),
+      ], {}, "first-principles", "all");
+
+      expect(result.suggestions).toContain("Project rule to verify: Keep migrations reversible");
+      expect(result.suggestions).toContain("Review checklist: Review rollback plan");
+      expect(result.suggestions.some(item => item.startsWith("Strategy check:"))).toBe(true);
+    });
+
+    it("should honor alwaysCheck when anti-pattern checks are disabled", () => {
+      const config = structuredClone(DEFAULT_CONFIG);
+      config.practices.antiPatterns = ["store secrets in config"];
+      config.reflection.alwaysCheck = [];
+      const result = new Analyzer(config).analyze([
+        makeThought({ thought: "store secrets in config", thoughtNumber: 1 }),
+      ], {}, null, "all");
+
+      expect(result.practiceViolations).toEqual([]);
+    });
+  });
+
+  describe("contradiction sensitivity", () => {
+    const history = [
+      makeThought({ thought: "We recommend Redis for caching", thoughtNumber: 1 }),
+      makeThought({ thought: "We should avoid Redis in production", thoughtNumber: 2 }),
+    ];
+
+    it("flags low-overlap contradictions at high sensitivity", () => {
+      const config = structuredClone(DEFAULT_CONFIG);
+      config.reflection.contradictionSensitivity = "high";
+      expect(new Analyzer(config).analyze(history, {}, null, "contradictions").patterns).toHaveLength(1);
+    });
+
+    it("does not flag the same pair at low sensitivity", () => {
+      const config = structuredClone(DEFAULT_CONFIG);
+      config.reflection.contradictionSensitivity = "low";
+      expect(new Analyzer(config).analyze(history, {}, null, "contradictions").patterns).toHaveLength(0);
+    });
   });
 
   describe("progress summary", () => {

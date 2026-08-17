@@ -1,5 +1,6 @@
 import type { StoredThought, DeepThinkConfig, ReflectionResult, DetectedPattern, PracticeViolation, ProgressSummary, MetaCognitionAnalysis } from "../types.js";
 import { tokenizeSet } from "./tokenizer.js";
+import { getAllStrategies } from "./strategy-catalog.js";
 
 export function tokenize(text: string): Set<string> {
   return tokenizeSet(text);
@@ -59,7 +60,13 @@ export class Analyzer {
     }
 
     if (focus === "all") {
-      violations.push(...this.checkPractices(history));
+      if (this.config.reflection.alwaysCheck.includes("practices.antiPatterns")) {
+        violations.push(...this.checkPractices(history));
+      }
+      if (this.config.reflection.alwaysCheck.includes("practices.rules")) {
+        suggestions.push(...this.config.practices.rules.map(rule => `Project rule to verify: ${rule}`));
+      }
+      suggestions.push(...this.config.practices.reviewChecklist.map(item => `Review checklist: ${item}`));
     }
 
     const progress = this.summarizeProgress(history, branches);
@@ -118,8 +125,14 @@ export class Analyzer {
             const tokensJ = tokenize(history[j]!.thought);
             const sim = jaccardSimilarity(tokensI, tokensJ);
 
-            // Only flag if the thoughts are about the same topic (some word overlap)
-            if (sim > 0.2) {
+            const threshold = {
+              low: 0.35,
+              medium: 0.2,
+              high: 0.1,
+            }[this.config.reflection.contradictionSensitivity];
+
+            // Only flag if the thoughts are about the same topic.
+            if (sim > threshold) {
               patterns.push({
                 type: "contradiction",
                 description: `Thoughts ${history[i]!.thoughtNumber} and ${history[j]!.thoughtNumber} may contradict on "${pos}/${neg}"`,
@@ -162,12 +175,19 @@ export class Analyzer {
       gaps.push("No alternative approaches explored. Consider branching to evaluate alternatives.");
     }
 
+    if (activeStrategy) {
+      const strategy = getAllStrategies(this.config).find(candidate => candidate.name === activeStrategy);
+      if (strategy) {
+        gaps.push(...strategy.reflectChecks.map(check => `Strategy check: ${check}`));
+      }
+    }
+
     return gaps;
   }
 
   private checkPractices(history: StoredThought[]): PracticeViolation[] {
     const violations: PracticeViolation[] = [];
-    const { rules, antiPatterns } = this.config.practices;
+    const { antiPatterns } = this.config.practices;
 
     for (const thought of history) {
       const textLower = thought.thought.toLowerCase();

@@ -12,10 +12,11 @@ import { registerMemoryTool } from "./tools/memory.js";
 import { CognitiveMemory } from "./engine/cognitive-memory.js";
 import { loadConfig } from "./config/loader.js";
 import { CheckpointService } from "./persistence/checkpoint-service.js";
+import { VERSION } from "./version.js";
 
 const server = new McpServer({
   name: "mcp-deep-think",
-  version: "0.4.0",
+  version: VERSION,
 });
 
 const config = loadConfig();

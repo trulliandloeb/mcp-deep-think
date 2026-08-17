@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 import {
   getStageDefinition,
   INLINE_STAGE_DATA,
+  getStageInfo,
+  hasStageFlow,
   processStageTransition,
   type StageState,
 } from "../../src/engine/stage-flow.js";
@@ -17,6 +19,43 @@ describe("stage-flow", () => {
     for (const [name, expected] of Object.entries(fileDefinitions)) {
       expect(getStageDefinition(name)).toEqual(expected);
     }
+  });
+
+  it("returns initial hints and rejects unknown or skipped stages", () => {
+    const initial = processStageTransition("first-principles", undefined, {
+      currentStage: null,
+      stageHistory: [],
+    });
+    expect(initial.nextValidStages).toEqual(["identify_problem"]);
+    expect(initial.stageWarning).toMatch(/consider starting/i);
+
+    const unknown = processStageTransition("first-principles", "missing", {
+      currentStage: null,
+      stageHistory: [],
+    });
+    expect(unknown.stageWarning).toMatch(/unknown stage/i);
+
+    const skipped = processStageTransition("first-principles", "rebuild", {
+      currentStage: "identify_problem",
+      stageHistory: ["identify_problem"],
+    });
+    expect(skipped.stageWarning).toMatch(/invalid stage transition/i);
+  });
+
+  it("passes through custom strategies without a built-in flow", () => {
+    const result = processStageTransition("custom", "review", {
+      currentStage: null,
+      stageHistory: [],
+    });
+    expect(result).toMatchObject({
+      currentStage: "review",
+      nextValidStages: [],
+      stageWarning: null,
+    });
+    expect(hasStageFlow("custom")).toBe(false);
+    expect(getStageInfo("custom")).toBeNull();
+    expect(hasStageFlow("red-team")).toBe(true);
+    expect(getStageInfo("red-team")?.stages).toHaveLength(6);
   });
 
   it("treats verified root cause as a terminal stage", () => {

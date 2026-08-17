@@ -43,6 +43,81 @@ describe("reasoning tool invariants", () => {
     }
   });
 
+  it("surfaces confidence below the configured threshold", async () => {
+    const mcp = await createTestMcp(makeConfig(directory));
+    try {
+      const result = await mcp.call("think", {
+        thought: "low confidence",
+        thoughtNumber: 1,
+        totalThoughts: 1,
+        nextThoughtNeeded: false,
+        confidence: 0.2,
+      });
+
+      expect((result.data as { feedback: string[] }).feedback.some(item => item.includes("below the configured threshold"))).toBe(true);
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  it("emits chain, confidence, tagging, and quality feedback", async () => {
+    const config = makeConfig(directory);
+    config.thinking.maxThoughts = 3;
+    const mcp = await createTestMcp(config);
+    try {
+      const feedback: string[] = [];
+      const confidences = [0.9, 0.8, 0.2, 0.2, 0.2];
+      const qualities = ["high", "medium", "low", "low", "low"] as const;
+      for (let index = 0; index < 5; index++) {
+        const result = await mcp.call("think", {
+          thought: `step ${index + 1}`,
+          thoughtNumber: index + 1,
+          totalThoughts: 5,
+          nextThoughtNeeded: index < 4,
+          confidence: confidences[index],
+          reasoningQuality: qualities[index],
+        });
+        feedback.push(...(result.data as { feedback: string[] }).feedback);
+      }
+
+      expect(feedback.some(item => item.includes("Approaching thought limit"))).toBe(true);
+      expect(feedback.some(item => item.includes("Confidence has dropped"))).toBe(true);
+      expect(feedback.some(item => item.includes("Adding tags"))).toBe(true);
+      expect(feedback.some(item => item.includes("low-quality"))).toBe(true);
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  it("auto-recalls and auto-stores memory when explicitly enabled", async () => {
+    const config = makeConfig(directory);
+    config.memory.enabled = true;
+    config.memory.autoRecall = true;
+    config.memory.autoStore = true;
+    const mcp = await createTestMcp(config);
+    try {
+      await mcp.call("memory", {
+        operation: "store",
+        content: "Redis cache reduces request latency",
+        type: "evidence",
+        tags: ["cache"],
+      });
+      const result = await mcp.call("think", {
+        thought: "Redis cache latency",
+        thoughtNumber: 1,
+        totalThoughts: 1,
+        nextThoughtNeeded: false,
+        confidence: 0.9,
+      });
+      expect((result.data as { feedback: string[] }).feedback.some(item => item.includes("Memory recall"))).toBe(true);
+
+      const libraries = await mcp.call("memory", { operation: "list-libraries" });
+      expect(libraries.data).toMatchObject({ activeStats: { nodeCount: 2 } });
+    } finally {
+      await mcp.close();
+    }
+  });
+
   it("does not reset stage flow when the same strategy is repeated", async () => {
     const mcp = await createTestMcp(makeConfig(directory));
     try {

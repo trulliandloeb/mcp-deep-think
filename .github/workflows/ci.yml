@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
 
     steps:
@@ -16,14 +16,37 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.9'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build
-        run: npm run build
+      - name: Verify version contract
+        run: npm run check:version
 
-      - name: Run tests
-        run: npm test
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test with coverage gates
+        run: npm run test:coverage
+
+      - name: Audit dependencies
+        run: npm audit
+
+      - name: Build and smoke Node dist
+        run: npm run smoke:dist
+
+      - name: Build and smoke Bun bundle
+        run: npm run smoke:bun
+
+      - name: Build and smoke standalone binary
+        run: npm run smoke:bin
+
+      - name: Verify npm package contents
+        run: npm pack --dry-run

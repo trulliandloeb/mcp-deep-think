@@ -196,6 +196,10 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         feedback.push(`Approaching thought limit (${history.length}/${config.thinking.maxThoughts}). Consider reflecting or concluding.`);
       }
 
+      if (args.confidence !== undefined && args.confidence < config.thinking.confidenceThreshold) {
+        feedback.push(`Confidence ${args.confidence.toFixed(2)} is below the configured threshold ${config.thinking.confidenceThreshold.toFixed(2)}.`);
+      }
+
       // Confidence dropping
       if (history.length >= 3) {
         const recent = history.slice(-3);

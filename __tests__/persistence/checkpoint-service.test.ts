@@ -71,6 +71,30 @@ describe("CheckpointService", () => {
     expect(await service.list()).toEqual([]);
   });
 
+  it("supports custom strategy checkpoint stages before the interval", async () => {
+    const config = makeConfig(directory, true, 10);
+    config.strategies.custom = [{
+      name: "api-design",
+      description: "Design an API",
+      steps: ["schema", "review"],
+      checkpoints: ["schema-complete"],
+    }];
+    const store = new ThoughtStore(config);
+    const service = new CheckpointService(store, config);
+    store.setActiveStrategy("api-design");
+    store.addThought({
+      thought: "schema is ready",
+      thoughtNumber: 1,
+      totalThoughts: 2,
+      nextThoughtNeeded: true,
+      stage: "schema-complete",
+    });
+
+    const result = await service.maybeAutoSave();
+    expect(result.saved).toBe(true);
+    expect((await service.list())[0]?.thoughtCount).toBe(1);
+  });
+
   it("preserves branches, strategy, and stage state", async () => {
     const config = makeConfig(directory, true, 1);
     const store = new ThoughtStore(config);

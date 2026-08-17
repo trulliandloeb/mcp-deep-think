@@ -39,14 +39,24 @@ export class CheckpointService {
   async maybeAutoSave(): Promise<AutoCheckpointResult> {
     if (!this.config.persistence.autoSave) return { saved: false };
 
-    const count = this.store.getHistory().length;
-    if (count === 0 || count % this.config.thinking.autoCheckpointEvery !== 0) {
+    const history = this.store.getHistory();
+    const count = history.length;
+    const intervalTriggered = count > 0 && count % this.config.thinking.autoCheckpointEvery === 0;
+    const activeStrategy = this.store.getActiveStrategy();
+    const customStrategy = this.config.strategies.custom.find(strategy => strategy.name === activeStrategy);
+    const currentStage = history.at(-1)?.stage;
+    const strategyTriggered = currentStage !== undefined && customStrategy?.checkpoints.includes(currentStage) === true;
+    if (!intervalTriggered && !strategyTriggered) {
       return { saved: false };
     }
 
     const session = this.store.getSessionId().replace(/-/g, "").slice(0, 12);
     const name = `auto-${session}-${count}`;
-    await this.save(name, { automatic: true, thoughtCount: count });
+    await this.save(name, {
+      automatic: true,
+      thoughtCount: count,
+      trigger: strategyTriggered ? "strategy-checkpoint" : "interval",
+    });
     return { saved: true, name };
   }
 

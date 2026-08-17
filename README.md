@@ -6,7 +6,7 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 
 ## What's Different
 
-| Feature | Sequential Thinking | Original mcp-deep-think | **This Fork (v0.4)** |
+| Feature | Sequential Thinking | Original mcp-deep-think | **This Fork (v0.5)** |
 |---------|:---:|:---:|:---:|
 | Thought recording | ✅ | ✅ Enhanced | ✅ Enhanced |
 | Persistence | ❌ | ✅ Checkpoints | ✅ Checkpoints |
@@ -24,11 +24,13 @@ Enhanced fork of [bis-code/mcp-deep-think](https://github.com/bis-code/mcp-deep-
 
 ### Install
 
-**Option A: npm (requires Node.js)**
+**Option A: npm (requires Node.js; available after the v0.5 package is published)**
 
 ```bash
-npm install -g mcp-deep-think
+npm install -g mcp-deep-think@0.5.0
 ```
+
+Until publication, build from this repository using Option B or C.
 
 **Option B: Single file for Bun (0.7 MB, just needs `bun`)**
 
@@ -98,6 +100,8 @@ Or with the compiled binary:
 }
 ```
 
+> **CLI lifecycle:** v0.5 keeps one thought chain in one server process. Clients that launch a fresh stdio process for every tool call must use a keep-alive connection for an interactive chain. A shared keep-alive process is single-chain and must not be shared by concurrent agents. Native file-backed multi-session isolation is planned for v0.6.
+
 ### Use
 
 6 tools available:
@@ -158,7 +162,7 @@ Analyzes the thought chain. The key differentiator — this tool **reads** thoug
 | `contradictions` | Find conflicting thoughts (negation pattern detection) |
 | `gaps` | Missing assumptions, evidence, branches |
 | `patterns` | Detect circular reasoning (Jaccard similarity > 60%) |
-| `metaCognition` | Quality distribution, trends, and weak spots |
+| `meta-cognition` | Quality distribution, trends, and weak spots |
 
 **Export formats:**
 
@@ -178,8 +182,8 @@ Manage alternative reasoning paths.
 | `branchA` | string | compare/merge | First branch ID |
 | `branchB` | string | compare/merge | Second branch ID |
 | `mergeConclusion` | string | merge | Your synthesis |
-| `winningBranch` | string | — | Which approach won |
-| `rationale` | string | — | Why it won |
+| `winningBranch` | string | merge | Which of branchA/branchB won |
+| `rationale` | string | merge | Why it won |
 
 > Create branches via `think` with `branchFromThought` + `branchId`.
 
@@ -192,7 +196,7 @@ Save and restore reasoning state, including stage flow position.
 | `operation` | enum | ✅ | `"save"`, `"load"`, `"list"`, `"delete"` |
 | `name` | string | save/load/delete | Checkpoint name |
 
-Checkpoints are stored as JSON in `.deep-think/sessions/` (configurable). Stage flow state is preserved across save/load.
+Checkpoints are stored as private, atomically replaced JSON in `.deep-think/sessions/` (configurable). Stage flow state is preserved across save/load. When `persistence.autoSave=true`, a checkpoint is created every `thinking.autoCheckpointEvery` valid thoughts; custom strategy `checkpoints` can also name stages that trigger a save.
 
 ### `strategize`
 
@@ -268,7 +272,7 @@ When thoughts include `reasoningQuality`, `reflect` provides structured meta-cog
     "total": 10,
     "distribution": { "high": 5, "medium": 2, "low": 1 },
     "trend": "declining",
-    "weakSpots": ["thought 7: low quality during 'rebuild' stage"]
+    "weakSpots": [7]
   }
 }
 ```
