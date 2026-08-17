@@ -184,6 +184,8 @@ export interface MemoryConfig {
   library: string;
   autoStore: boolean;
   autoRecall: boolean;
+  directory: string;
+  maxNodes: number;
 }
 
 // ============================================================================

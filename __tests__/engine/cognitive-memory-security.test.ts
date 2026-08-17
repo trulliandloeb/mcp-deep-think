@@ -60,6 +60,18 @@ describe("CognitiveMemory persistence security", () => {
     expect(readFileSync(library, "utf-8")).toBe("{broken");
   });
 
+  it("honors the configured directory and maxNodes", () => {
+    const configured = config();
+    configured.memory.directory = join(dir, "custom-memory");
+    configured.memory.maxNodes = 1;
+    const memory = new CognitiveMemory(configured);
+
+    memory.store("first", "thought", []);
+    expect(() => memory.store("second", "thought", [])).toThrow(/maxNodes/i);
+    expect(existsSync(join(dir, "custom-memory", "default.json"))).toBe(true);
+    expect(existsSync(join(dir, ".deep-think", "memory", "default.json"))).toBe(false);
+  });
+
   it.runIf(process.platform !== "win32")("refuses to overwrite a symlinked library", () => {
     const memoryDir = join(dir, ".deep-think", "memory");
     mkdirSync(memoryDir, { recursive: true });

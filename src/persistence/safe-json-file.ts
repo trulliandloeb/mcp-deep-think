@@ -14,10 +14,10 @@ import {
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "path";
 import { randomUUID } from "crypto";
 
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+export const SAFE_LOGICAL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 export function assertSafeLogicalName(name: string, label: string): void {
-  if (!SAFE_NAME.test(name)) {
+  if (!SAFE_LOGICAL_NAME_PATTERN.test(name)) {
     throw new Error(`Invalid ${label} name '${name}'. Use 1-64 ASCII letters, numbers, '_' or '-', starting with a letter or number.`);
   }
 }

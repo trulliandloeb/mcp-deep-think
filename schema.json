@@ -149,8 +149,49 @@
         },
         "autoSave": {
           "type": "boolean",
-          "description": "Enable auto-saving checkpoints",
+          "description": "Enable interval-based automatic checkpoints",
           "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "memory": {
+      "type": "object",
+      "description": "Optional persistent cognitive memory",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable persistent memory and the memory tool",
+          "default": false
+        },
+        "library": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "description": "Active memory library name",
+          "default": "default"
+        },
+        "autoStore": {
+          "type": "boolean",
+          "description": "Automatically store each thought",
+          "default": false
+        },
+        "autoRecall": {
+          "type": "boolean",
+          "description": "Automatically recall related memory during think",
+          "default": false
+        },
+        "directory": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Memory directory relative to the config file directory",
+          "default": ".deep-think/memory"
+        },
+        "maxNodes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Maximum nodes allowed in one memory library",
+          "default": 1000
         }
       },
       "additionalProperties": false

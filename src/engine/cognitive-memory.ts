@@ -72,13 +72,15 @@ export class CognitiveMemory {
   private activeLibrary: string;
   private baseDir: string;
   private enabled: boolean;
+  private maxNodes: number;
   private createdAt = new Date().toISOString();
 
   constructor(config: DeepThinkConfig) {
     this.enabled = config.memory.enabled;
     this.activeLibrary = config.memory.library;
+    this.maxNodes = config.memory.maxNodes;
     assertSafeLogicalName(this.activeLibrary, "memory library");
-    this.baseDir = resolve(".deep-think/memory");
+    this.baseDir = resolve(config.memory.directory);
 
     if (this.enabled) {
       ensurePrivateDirectory(this.baseDir);
@@ -87,6 +89,9 @@ export class CognitiveMemory {
   }
 
   store(content: string, type: MemoryNodeType, tags: string[], sourceThought?: number): MemoryNode {
+    if (this.nodes.length >= this.maxNodes) {
+      throw new Error(`Memory library '${this.activeLibrary}' reached maxNodes (${this.maxNodes}).`);
+    }
     const node: MemoryNode = {
       id: this.generateId(),
       type,

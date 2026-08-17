@@ -32,9 +32,11 @@ export const DEFAULT_CONFIG: DeepThinkConfig = {
     autoSave: true,
   },
   memory: {
-    enabled: true,
+    enabled: false,
     library: "default",
     autoStore: false,
     autoRecall: false,
+    directory: ".deep-think/memory",
+    maxNodes: 1000,
   },
 };

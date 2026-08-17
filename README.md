@@ -277,7 +277,7 @@ The optional `meta_thought` field in `think` lets you express uncertainty ("I'm 
 
 ## Per-Repo Configuration
 
-Create `.deep-think.json` in your repo root:
+Create `.deep-think.json` in your repo root. Relative persistence and memory directories are resolved from the directory containing this config file, not from the MCP process working directory. Invalid types, ranges, unknown fields, or paths escaping the config root fail startup with a field-level error.
 
 ```json
 {
@@ -335,7 +335,7 @@ Create `.deep-think.json` in your repo root:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MCP_DEEP_THINK_CONFIG` | `.deep-think.json` in CWD | Path to config file |
+| `MCP_DEEP_THINK_CONFIG` | `.deep-think.json` in CWD | Explicit config path; relative data directories use this file's parent directory |
 
 ## Development
 
