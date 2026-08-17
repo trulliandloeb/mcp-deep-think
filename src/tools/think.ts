@@ -2,10 +2,17 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ThoughtStore } from "../engine/thought-store.js";
 import type { CognitiveMemory } from "../engine/cognitive-memory.js";
+import type { CheckpointService } from "../persistence/checkpoint-service.js";
 import type { DeepThinkConfig, ThinkResponse } from "../types.js";
 import { processStageTransition } from "../engine/stage-flow.js";
 
-export function registerThinkTool(server: McpServer, store: ThoughtStore, config: DeepThinkConfig, memory: CognitiveMemory): void {
+export function registerThinkTool(
+  server: McpServer,
+  store: ThoughtStore,
+  config: DeepThinkConfig,
+  memory: CognitiveMemory,
+  checkpoints: CheckpointService,
+): void {
   server.registerTool(
     "think",
     {
@@ -92,6 +99,11 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         currentStage: z.string().nullable(),
         nextValidStages: z.array(z.string()),
         stageProgress: z.string().nullable(),
+        autoCheckpoint: z.object({
+          saved: z.boolean(),
+          name: z.string().optional(),
+          error: z.string().optional(),
+        }),
       },
     },
     async (args) => {
@@ -198,6 +210,18 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         memory.store(args.thought, nodeType, args.tags ?? [], stored.thoughtNumber);
       }
 
+      let autoCheckpoint: ThinkResponse["autoCheckpoint"] = { saved: false };
+      try {
+        autoCheckpoint = await checkpoints.maybeAutoSave();
+        if (autoCheckpoint.saved) {
+          feedback.push(`Automatic checkpoint saved: ${autoCheckpoint.name}`);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        autoCheckpoint = { saved: false, error: message };
+        feedback.push(`Automatic checkpoint failed: ${message}`);
+      }
+
       const response: ThinkResponse = {
         thoughtNumber: stored.thoughtNumber,
         totalThoughts: stored.totalThoughts,
@@ -209,6 +233,7 @@ Output includes currentStage, nextValidStages (allowed transitions), and stagePr
         currentStage,
         nextValidStages,
         stageProgress,
+        autoCheckpoint,
       };
 
       return {

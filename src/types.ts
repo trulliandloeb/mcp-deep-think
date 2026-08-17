@@ -51,6 +51,7 @@ export interface ThinkResponse {
   currentStage: string | null;
   nextValidStages: string[];
   stageProgress: string | null;
+  autoCheckpoint: { saved: boolean; name?: string; error?: string };
 }
 
 export interface ReflectionResult {

@@ -1,12 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { ThoughtStore } from "../engine/thought-store.js";
-import type { DeepThinkConfig, CheckpointData, CheckpointInfo } from "../types.js";
-import { FileStore } from "../persistence/file-store.js";
+import type { CheckpointService } from "../persistence/checkpoint-service.js";
 
-export function registerCheckpointTool(server: McpServer, store: ThoughtStore, config: DeepThinkConfig): void {
-  const fileStore = new FileStore(config.persistence.directory, config.persistence.maxCheckpoints);
-
+export function registerCheckpointTool(server: McpServer, checkpoints: CheckpointService): void {
   server.registerTool(
     "checkpoint",
     {
@@ -31,88 +27,63 @@ Operations:
         name: z.string().optional().describe("Checkpoint name (for save/load/delete)"),
       },
     },
-    async (args) => {
+    async args => {
       switch (args.operation) {
         case "save": {
-          const name = args.name ?? `auto-${Date.now()}`;
-          const state = store.serialize();
-          const checkpoint: CheckpointData = {
-            name,
-            timestamp: new Date().toISOString(),
-            sessionId: store.getSessionId(),
-            thoughtHistory: state.thoughtHistory,
-            branches: state.branches,
-            activeStrategy: state.activeStrategy,
-            stageState: state.stageState,
-            metadata: {},
-          };
-
-          await fileStore.save(name, checkpoint);
-
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify({ saved: name, thoughtCount: state.thoughtHistory.length }, null, 2) }],
-          };
+          try {
+            const saved = await checkpoints.save(args.name);
+            return {
+              content: [{ type: "text" as const, text: JSON.stringify({ saved: saved.name, thoughtCount: saved.thoughtCount }, null, 2) }],
+            };
+          } catch (error) {
+            return toolError(error);
+          }
         }
 
         case "load": {
-          if (!args.name) {
+          if (!args.name) return toolError("load requires a checkpoint name");
+          try {
+            const loaded = await checkpoints.load(args.name);
             return {
-              isError: true,
-              content: [{ type: "text" as const, text: "load requires a checkpoint name" }],
+              content: [{ type: "text" as const, text: JSON.stringify({ loaded: loaded.name, thoughtCount: loaded.thoughtCount }, null, 2) }],
             };
+          } catch (error) {
+            return toolError(error);
           }
-
-          const checkpoint = await fileStore.load(args.name);
-          if (!checkpoint) {
-            return {
-              isError: true,
-              content: [{ type: "text" as const, text: `Checkpoint not found: ${args.name}` }],
-            };
-          }
-
-          store.restore({
-            thoughtHistory: checkpoint.thoughtHistory,
-            branches: checkpoint.branches,
-            activeStrategy: checkpoint.activeStrategy,
-            sessionId: checkpoint.sessionId,
-            stageState: checkpoint.stageState,
-          });
-
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify({ loaded: args.name, thoughtCount: checkpoint.thoughtHistory.length }, null, 2) }],
-          };
         }
 
         case "list": {
-          const checkpoints = await fileStore.list();
-          const infos: CheckpointInfo[] = checkpoints.map(cp => ({
-            name: cp.name,
-            timestamp: cp.timestamp,
-            thoughtCount: cp.thoughtHistory.length,
-            branchCount: Object.keys(cp.branches).length,
-            strategy: cp.activeStrategy,
-            currentStage: cp.stageState?.currentStage ?? null,
-          }));
-
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify({ checkpoints: infos }, null, 2) }],
-          };
+          try {
+            return {
+              content: [{ type: "text" as const, text: JSON.stringify({ checkpoints: await checkpoints.list() }, null, 2) }],
+            };
+          } catch (error) {
+            return toolError(error);
+          }
         }
 
         case "delete": {
-          if (!args.name) {
+          if (!args.name) return toolError("delete requires a checkpoint name");
+          try {
+            const deleted = await checkpoints.delete(args.name);
             return {
-              isError: true,
-              content: [{ type: "text" as const, text: "delete requires a checkpoint name" }],
+              content: [{ type: "text" as const, text: JSON.stringify({ deleted: args.name, success: deleted }, null, 2) }],
             };
+          } catch (error) {
+            return toolError(error);
           }
-
-          const deleted = await fileStore.delete(args.name);
-          return {
-            content: [{ type: "text" as const, text: JSON.stringify({ deleted: args.name, success: deleted }, null, 2) }],
-          };
         }
       }
-    }
+    },
   );
+}
+
+function toolError(error: unknown) {
+  return {
+    isError: true,
+    content: [{
+      type: "text" as const,
+      text: error instanceof Error ? error.message : String(error),
+    }],
+  };
 }
